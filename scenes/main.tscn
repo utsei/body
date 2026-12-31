@@ -1,9 +1,18 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://shared/network/relay_client.gd" id="1_relay"]
 [ext_resource type="Script" path="res://modules/core/character/character_controller.gd" id="2_char"]
 [ext_resource type="PackedScene" path="res://assets/models/pixiv_vrm1_sample.vrm" id="3_vrm"]
 [ext_resource type="Script" path="res://shared/camera/orbit_camera.gd" id="4_cam"]
+[ext_resource type="Script" path="res://shared/vrm/vrm_rig.gd" id="5_rig"]
+[ext_resource type="Script" path="res://modules/core/character/command_router.gd" id="6_router"]
+[ext_resource type="Script" path="res://modules/core/expression/expression_service.gd" id="7_expr_svc"]
+[ext_resource type="Script" path="res://modules/core/expression/expression_blender.gd" id="8_expr_blend"]
+[ext_resource type="Script" path="res://modules/core/expression/auto_blink.gd" id="9_blink"]
+[ext_resource type="Script" path="res://modules/core/motion/motion_service.gd" id="10_motion"]
+[ext_resource type="Script" path="res://modules/core/look_at/look_at_service.gd" id="11_look_svc"]
+[ext_resource type="Script" path="res://modules/core/look_at/head_solver.gd" id="12_head"]
+[ext_resource type="Script" path="res://modules/core/speech/speech_service.gd" id="13_speech"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -31,6 +40,32 @@ script = ExtResource("1_relay")
 [node name="CharacterController" type="Node3D" parent="."]
 script = ExtResource("2_char")
 relay_client_path = NodePath("../RelayClient")
-animation_player_path = NodePath("Model/AnimationPlayer")
+
+[node name="VRMRig" type="Node" parent="CharacterController"]
+script = ExtResource("5_rig")
+
+[node name="CommandRouter" type="Node" parent="CharacterController"]
+script = ExtResource("6_router")
+
+[node name="ExpressionService" type="Node" parent="CharacterController"]
+script = ExtResource("7_expr_svc")
+
+[node name="ExpressionBlender" type="Node" parent="CharacterController/ExpressionService"]
+script = ExtResource("8_expr_blend")
+
+[node name="AutoBlink" type="Node" parent="CharacterController/ExpressionService"]
+script = ExtResource("9_blink")
+
+[node name="MotionService" type="Node" parent="CharacterController"]
+script = ExtResource("10_motion")
+
+[node name="LookAtService" type="Node" parent="CharacterController"]
+script = ExtResource("11_look_svc")
+
+[node name="HeadSolver" type="Node" parent="CharacterController/LookAtService"]
+script = ExtResource("12_head")
+
+[node name="SpeechService" type="Node" parent="CharacterController"]
+script = ExtResource("13_speech")
 
 [node name="Model" parent="CharacterController" instance=ExtResource("3_vrm")]
