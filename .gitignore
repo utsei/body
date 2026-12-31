@@ -2,6 +2,11 @@
 .godot/
 *.tmp
 
+# Body scripts and tests are referenced by res:// paths.
+/modules/**/*.gd.uid
+/shared/**/*.gd.uid
+/tests/**/*.gd.uid
+
 # Export builds
 export/
 builds/

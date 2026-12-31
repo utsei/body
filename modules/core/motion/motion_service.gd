@@ -19,6 +19,8 @@ var _custom_pose_bones: Dictionary = {} # bone_name -> Vector3 euler rad
 var _custom_left_hand: String = ""
 var _custom_right_hand: String = ""
 var _custom_pose_timer: float = -1.0
+var _speaking: bool = false
+var _speech_level: float = 0.0
 
 const BODY_BONES := [
 	"Hips", "Spine", "Chest", "UpperChest", "Neck",
@@ -51,8 +53,18 @@ func setup(rig: VRMRig, expression_service: ExpressionService = null) -> void:
 	_custom_left_hand = ""
 	_custom_right_hand = ""
 	_custom_pose_timer = -1.0
+	_speaking = false
+	_speech_level = 0.0
 	# Apply the resting arms and fingers before the first frame is displayed.
 	_process(0.0)
+
+func set_speaking(active: bool) -> void:
+	_speaking = active
+	if not active:
+		_speech_level = 0.0
+
+func set_speech_level(level: float) -> void:
+	_speech_level = clampf(level, 0.0, 1.0)
 
 func play_motion(motion_name: String, duration: float = 0.0) -> void:
 	print("utsei/body: motion=%s duration=%.2f" % [motion_name, duration])
@@ -147,6 +159,8 @@ func _process(delta: float) -> void:
 		motion_data = _keyframe_player.sample(delta)
 	elif _gesture != null:
 		motion_data = _gesture.sample(delta)
+		if motion_data.is_empty() and _custom_pose_timer < 0.0:
+			motion_data = _gesture.sample_speaking(delta, _speech_level, _speaking)
 
 	var expr_trigger := str(motion_data.get("expression", ""))
 	if not expr_trigger.is_empty() and _expression_service != null:

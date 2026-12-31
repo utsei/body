@@ -19,15 +19,21 @@ func _ready() -> void:
 	_expression_service.setup(_rig)
 	_motion_service.setup(_rig, _expression_service)
 	_look_at_service.setup(_rig)
-	_speech_service.setup(_expression_service)
 	if _idle_behavior != null:
 		_idle_behavior.setup(_expression_service, _motion_service, _look_at_service)
 	_router.setup(_expression_service, _motion_service, _look_at_service, _speech_service)
 
-	if not relay_client_path.is_empty():
-		var relay := get_node_or_null(relay_client_path) as RelayClient
-		if relay != null:
-			relay.command_received.connect(_on_command_received)
+	var relay := get_node_or_null(relay_client_path) as RelayClient if not relay_client_path.is_empty() else null
+	_speech_service.setup(_expression_service, relay.get_tts_url() if relay != null else "")
+	_speech_service.speech_started.connect(func(_text: String, _emotion: String) -> void:
+		_motion_service.set_speaking(true)
+	)
+	_speech_service.speech_finished.connect(func() -> void:
+		_motion_service.set_speaking(false)
+	)
+	_speech_service.speech_level_changed.connect(_motion_service.set_speech_level)
+	if relay != null:
+		relay.command_received.connect(_on_command_received)
 
 func _on_command_received(event_type: String, payload: Dictionary) -> void:
 	if _idle_behavior != null:

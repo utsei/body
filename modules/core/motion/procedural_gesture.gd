@@ -319,6 +319,40 @@ func sample(delta: float) -> Dictionary:
 			}
 	return {}
 
+var _speak_time: float = 0.0
+var _speak_blend: float = 0.0
+
+func sample_speaking(delta: float, level: float, active: bool) -> Dictionary:
+	var target := 1.0 if active else 0.0
+	_speak_blend = lerpf(_speak_blend, target, clampf(delta * (4.5 if active else 3.2), 0.0, 1.0))
+	if _speak_blend < 0.005:
+		_speak_blend = 0.0
+		return {}
+	_speak_time += delta * (1.0 + level * 0.65)
+	var t := _speak_time
+	var amp := 0.35 + level * 0.65
+	var bones := {}
+	# Relaxed conversational forearms raised softly in front of the waist/lower chest.
+	for side in [-1, 1]:
+		var phase := t * 2.1 + (0.0 if side > 0 else 1.7)
+		var lift := 0.022 * sin(phase) * amp
+		var spread := 0.018 * cos(phase * 0.7) * amp
+		var forward := 0.24 + 0.032 * sin(phase * 0.9) * amp
+		var wrist := Vector3(0.22 + spread, -0.26 + lift, forward)
+		var fingers := Vector3(side * -0.18 + 0.14 * cos(phase * 0.8) * amp, 0.22 + 0.16 * sin(phase) * amp, 0.95).normalized()
+		var palm := Vector3(side * -0.82, 0.42, 0.18).normalized()
+		_arm(bones, side, wrist, fingers, palm)
+	return {
+		"weight": _speak_blend,
+		"overrides": bones,
+		"left_hand": "relaxed",
+		"right_hand": "relaxed",
+		"additive": {
+			"Chest": Vector3(deg_to_rad(1.4 * sin(t * 1.4) * amp * _speak_blend), deg_to_rad(2.2 * sin(t * 0.9) * _speak_blend), 0.0),
+			"Neck": Vector3(deg_to_rad(2.5 * sin(t * 2.3) * amp * _speak_blend), deg_to_rad(-1.6 * sin(t * 0.9) * _speak_blend), deg_to_rad(3.0 * sin(t * 1.1) * _speak_blend)),
+		},
+	}
+
 func _envelope(t: float, total: float) -> float:
 	if total <= 0.0:
 		return 1.0

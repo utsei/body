@@ -43,6 +43,14 @@ func _process(delta: float) -> void:
 			_socket = WebSocketPeer.new()
 			_connect_to_relay()
 
+func get_tts_url() -> String:
+	var base := relay_ws_url.trim_suffix("/").trim_suffix("/ws")
+	if base.begins_with("wss://"):
+		return "https://" + base.trim_prefix("wss://") + "/api/v1/tts"
+	if base.begins_with("ws://"):
+		return "http://" + base.trim_prefix("ws://") + "/api/v1/tts"
+	return ""
+
 func send_state(payload: Dictionary) -> void:
 	if _socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return

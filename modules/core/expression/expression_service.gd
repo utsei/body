@@ -11,6 +11,7 @@ var _active_intensity: float = 0.0
 var _active_viseme_weight: float = 0.0
 var _reset_timer: float = -1.0
 var _hold_locked: bool = false
+var _speaking: bool = false
 
 func setup(rig: VRMRig) -> void:
 	_rig = rig
@@ -27,6 +28,7 @@ func setup(rig: VRMRig) -> void:
 	_active_viseme_weight = 0.0
 	_reset_timer = -1.0
 	_hold_locked = false
+	_speaking = false
 
 func set_expression(expression_name: String, intensity: float = 1.0, hold_duration: float = -1.0) -> void:
 	print("utsei/body: expression=%s intensity=%.2f" % [expression_name, intensity])
@@ -50,6 +52,12 @@ func set_expression(expression_name: String, intensity: float = 1.0, hold_durati
 
 func set_hold_locked(locked: bool) -> void:
 	_hold_locked = locked
+
+func set_speaking(speaking: bool) -> void:
+	if _speaking == speaking:
+		return
+	_speaking = speaking
+	_apply_emotion_layer()
 
 func schedule_reset(delay: float = -1.0) -> void:
 	if _active_intensity <= 0.0:
@@ -84,9 +92,12 @@ func _apply_emotion_layer() -> void:
 	if _blender == null or _active_intensity <= 0.0:
 		return
 	var effective := _active_intensity
-	# Soften Fcl_ALL_* preset slightly while a viseme opens the mouth so shapes don't double-stack.
-	if _active_viseme_weight > 0.01 and config != null and config.mouth_affecting_expressions.has(_active_expression):
-		effective *= clampf(1.0 - _active_viseme_weight * 0.65, 0.55, 1.0)
+	# Soften Fcl_ALL_* preset while speaking/lip-syncing so the mouth can close and articulate cleanly.
+	if config != null and config.mouth_affecting_expressions.has(_active_expression):
+		if _active_viseme_weight > 0.01:
+			effective *= clampf(1.0 - _active_viseme_weight * 0.72, 0.35, 1.0)
+		elif _speaking:
+			effective *= 0.65
 	_blender.set_layer_weight("emotion", _active_expression, effective)
 
 func _process(delta: float) -> void:

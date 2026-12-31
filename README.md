@@ -29,6 +29,12 @@ templates installed, override the target and output path as needed:
 make build PRESET="Windows x86_64" EXPORT_PATH=builds/UtseiBody.exe
 ```
 
+Body plays Edge TTS audio from Core (`en-GB-SoniaNeural` by default, configurable via `EDGE_TTS_VOICE` on Core).
+The existing MCP speech tools still accept the same text and emotion
+fields. Body starts the audio and lip-sync together and matches mouth
+animation duration to the audio. If Core uses a custom API path, set
+`tts_url` on the SpeechService node to the full HTTP endpoint.
+
 License: MIT
 
 ## Desktop releases

@@ -16,6 +16,8 @@ func setup(
 	_motion_service = motion_service
 	_look_at_service = look_at_service
 	_speech_service = speech_service
+	if _speech_service != null and not _speech_service.speech_actions_triggered.is_connected(_on_speech_actions_triggered):
+		_speech_service.speech_actions_triggered.connect(_on_speech_actions_triggered)
 
 func dispatch(event: CommandEvent) -> void:
 	match event.event_type:
@@ -55,10 +57,37 @@ func dispatch(event: CommandEvent) -> void:
 				_look_at_service.set_target(event.get_vector3(Vector3(0.0, 1.4, 1.0)))
 		"speak":
 			if _speech_service != null:
+				var actions: Dictionary = {}
+				for key in ["look_at", "motion", "duration", "keyframes", "loop"]:
+					if event.payload.has(key):
+						actions[key] = event.payload[key]
 				_speech_service.speak(
 					event.get_string("text", ""),
 					event.get_string("emotion", ""),
-					event.get_float("intensity", 1.0)
+					event.get_float("intensity", 1.0),
+					actions
 				)
 		_:
 			print("utsei/body: unhandled event '%s' -> %s" % [event.event_type, event.payload])
+
+func _on_speech_actions_triggered(actions: Dictionary) -> void:
+	if _look_at_service != null and actions.has("look_at"):
+		var raw_look = actions["look_at"]
+		if raw_look is Dictionary:
+			_look_at_service.set_target(Vector3(
+				float(raw_look.get("x", 0.0)),
+				float(raw_look.get("y", 1.4)),
+				float(raw_look.get("z", 1.0))
+			))
+	if _motion_service != null:
+		if actions.has("keyframes") and actions["keyframes"] is Array:
+			_motion_service.play_animation(
+				actions["keyframes"],
+				bool(actions.get("loop", false)),
+				str(actions.get("motion", "custom"))
+			)
+		elif actions.has("motion"):
+			_motion_service.play_motion(
+				str(actions["motion"]),
+				float(actions.get("duration", 0.0))
+			)
