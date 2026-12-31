@@ -5,6 +5,6 @@ config_version=5
 
 [application]
 
-config/name="Utsei Stage"
+config/name="Utsei Body"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3")

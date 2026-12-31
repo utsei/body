@@ -1,6 +1,6 @@
-utsei/stage is the Godot 4 (GDScript) 3D embodiment client for Utsei.
-It connects to utsei/relay over WebSocket and drives virtual characters
-in real time from commands sent by utsei/link (MCP).
+utsei/body is the Godot 4 (GDScript) 3D embodiment client for Utsei.
+It connects to utsei/core over WebSocket and drives virtual characters
+in real time from commands sent by utsei/nerve (MCP).
 
 Structure:
 ```text
@@ -20,7 +20,7 @@ speak       { "text": "Hello!", "emotion": "happy" }
 
 Quickstart:
 ```text
-1. Start utsei/relay locally (make run).
+1. Start utsei/core locally (make run).
 2. Open this folder in Godot 4.3 or newer.
 3. Press Play (F5) to connect to ws://localhost:8080/ws.
 ```

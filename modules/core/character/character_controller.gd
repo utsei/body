@@ -31,21 +31,21 @@ func _on_command_received(event_type: String, payload: Dictionary) -> void:
 		"speak":
 			handle_speak(str(payload.get("text", "")), str(payload.get("emotion", "")))
 		_:
-			print("utsei/stage: unhandled event '%s' -> %s" % [event_type, payload])
+			print("utsei/body: unhandled event '%s' -> %s" % [event_type, payload])
 
 func apply_expression(expression_name: String, intensity: float) -> void:
-	print("utsei/stage: expression=%s intensity=%.2f" % [expression_name, intensity])
+	print("utsei/body: expression=%s intensity=%.2f" % [expression_name, intensity])
 	# Hook blend shapes / VRM expression weights here.
 
 func play_motion(motion_name: String, duration: float) -> void:
-	print("utsei/stage: motion=%s duration=%.2f" % [motion_name, duration])
+	print("utsei/body: motion=%s duration=%.2f" % [motion_name, duration])
 	if _animation_player != null and _animation_player.has_animation(motion_name):
 		_animation_player.play(motion_name)
 
 func look_at_target(target: Vector3) -> void:
-	print("utsei/stage: look_at=%s" % [target])
+	print("utsei/body: look_at=%s" % [target])
 	# Hook head/eye IK bone target here.
 
 func handle_speak(text: String, emotion: String) -> void:
-	print("utsei/stage: speak='%s' emotion=%s" % [text, emotion])
+	print("utsei/body: speak='%s' emotion=%s" % [text, emotion])
 	# Hook TTS playback and lip-sync here.

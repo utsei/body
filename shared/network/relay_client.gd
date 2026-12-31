@@ -17,7 +17,7 @@ func _ready() -> void:
 func _connect_to_relay() -> void:
 	var err := _socket.connect_to_url(relay_ws_url)
 	if err != OK:
-		push_warning("utsei/stage: failed to start WebSocket connection (%s)" % err)
+		push_warning("utsei/body: failed to start WebSocket connection (%s)" % err)
 		_reconnect_timer = reconnect_interval
 
 func _process(delta: float) -> void:
@@ -28,7 +28,7 @@ func _process(delta: float) -> void:
 		if not _is_connected:
 			_is_connected = true
 			connection_changed.emit(true)
-			print("utsei/stage: connected to %s" % relay_ws_url)
+			print("utsei/body: connected to %s" % relay_ws_url)
 		while _socket.get_available_packet_count() > 0:
 			var raw := _socket.get_packet().get_string_from_utf8()
 			_handle_message(raw)
@@ -36,7 +36,7 @@ func _process(delta: float) -> void:
 		if _is_connected:
 			_is_connected = false
 			connection_changed.emit(false)
-			print("utsei/stage: disconnected from relay")
+			print("utsei/body: disconnected from core")
 		_reconnect_timer -= delta
 		if _reconnect_timer <= 0.0:
 			_reconnect_timer = reconnect_interval
