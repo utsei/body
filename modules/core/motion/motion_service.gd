@@ -1,7 +1,7 @@
 extends Node
 class_name MotionService
 
-@export var blend_speed: float = 8.0
+@export var blend_speed: float = 9.0
 
 var _rig: VRMRig
 var _idle_breathing: IdleBreathing
@@ -10,7 +10,12 @@ var _remaining_duration: float = 0.0
 var _active_motion: String = "idle"
 var _current_offsets: Dictionary = {} # bone_name -> Vector3 euler
 
-const MANAGED_BONES := ["Chest", "Neck", "LeftUpperArm", "RightUpperArm", "RightLowerArm"]
+const MANAGED_BONES := [
+	"Spine", "Chest", "Neck",
+	"LeftShoulder", "RightShoulder",
+	"LeftUpperArm", "LeftLowerArm", "LeftHand",
+	"RightUpperArm", "RightLowerArm", "RightHand"
+]
 
 func setup(rig: VRMRig) -> void:
 	_rig = rig
@@ -50,18 +55,21 @@ func _process(delta: float) -> void:
 		return
 
 	var base_offsets := _idle_breathing.sample(delta) if _idle_breathing != null else {}
-	var gesture_offsets := _gesture.sample(delta) if _gesture != null else {}
+	var gesture_data := _gesture.sample(delta) if _gesture != null else {}
+	var gesture_weight: float = float(gesture_data.get("weight", 1.0))
+	var overrides: Dictionary = gesture_data.get("overrides", {})
+	var additive: Dictionary = gesture_data.get("additive", {})
 	var alpha := clampf(delta * blend_speed, 0.0, 1.0)
 
 	for bone_name in MANAGED_BONES:
 		var bone_idx := _rig.get_bone_idx(bone_name)
 		if bone_idx < 0:
 			continue
-		var target_euler: Vector3 = Vector3.ZERO
-		if base_offsets.has(bone_name):
-			target_euler += base_offsets[bone_name]
-		if gesture_offsets.has(bone_name):
-			target_euler += gesture_offsets[bone_name]
+		var target_euler: Vector3 = base_offsets.get(bone_name, Vector3.ZERO)
+		if overrides.has(bone_name):
+			target_euler = target_euler.lerp(overrides[bone_name], gesture_weight)
+		if additive.has(bone_name):
+			target_euler += additive[bone_name]
 		var prev_euler: Vector3 = _current_offsets.get(bone_name, target_euler)
 		var next_euler := prev_euler.lerp(target_euler, alpha)
 		_current_offsets[bone_name] = next_euler
