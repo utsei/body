@@ -10,6 +10,8 @@ var head_rest_rotation: Quaternion = Quaternion.IDENTITY
 var _bone_indices: Dictionary = {} # String -> int
 var _bone_rest_rotations: Dictionary = {} # int -> Quaternion
 var _expression_bindings: Dictionary = {} # expression_name -> Array[Dictionary]
+var _base_model_transform: Transform3D = Transform3D.IDENTITY
+const ROOT_PIVOT := Vector3(0.0, 0.85, 0.0)
 
 func setup(root: Node3D) -> void:
 	model_root = root
@@ -24,15 +26,29 @@ func setup(root: Node3D) -> void:
 	if model_root == null:
 		return
 
+	_base_model_transform = model_root.transform
+
 	skeleton = model_root.find_child("GeneralSkeleton", true, false) as Skeleton3D
 	if skeleton == null:
 		skeleton = model_root.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton != null:
 		for bn in [
-			"Spine", "Chest", "UpperChest", "Neck", "Head",
+			"Hips", "Spine", "Chest", "UpperChest", "Neck", "Head",
 			"LeftShoulder", "RightShoulder",
 			"LeftUpperArm", "LeftLowerArm", "LeftHand",
-			"RightUpperArm", "RightLowerArm", "RightHand"
+			"RightUpperArm", "RightLowerArm", "RightHand",
+			"LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
+			"RightUpperLeg", "RightLowerLeg", "RightFoot",
+			"LeftThumbMetacarpal", "LeftThumbProximal", "LeftThumbDistal",
+			"LeftIndexProximal", "LeftIndexIntermediate", "LeftIndexDistal",
+			"LeftMiddleProximal", "LeftMiddleIntermediate", "LeftMiddleDistal",
+			"LeftRingProximal", "LeftRingIntermediate", "LeftRingDistal",
+			"LeftLittleProximal", "LeftLittleIntermediate", "LeftLittleDistal",
+			"RightThumbMetacarpal", "RightThumbProximal", "RightThumbDistal",
+			"RightIndexProximal", "RightIndexIntermediate", "RightIndexDistal",
+			"RightMiddleProximal", "RightMiddleIntermediate", "RightMiddleDistal",
+			"RightRingProximal", "RightRingIntermediate", "RightRingDistal",
+			"RightLittleProximal", "RightLittleIntermediate", "RightLittleDistal"
 		]:
 			var idx := skeleton.find_bone(bn)
 			if idx >= 0:
@@ -60,6 +76,17 @@ func set_bone_skeleton_offset(bone_idx: int, skel_offset_euler: Vector3) -> void
 	var offset_basis := Basis.from_euler(skel_offset_euler)
 	var target_local_basis := parent_rest_basis.inverse() * offset_basis * rest_global_basis
 	skeleton.set_bone_pose_rotation(bone_idx, target_local_basis.orthonormalized().get_rotation_quaternion())
+
+func set_root_motion(offset: Vector3, rot_euler: Vector3) -> void:
+	if model_root == null:
+		return
+	var rot_basis := Basis.from_euler(rot_euler)
+	var motion_xf := Transform3D(rot_basis, ROOT_PIVOT + offset - rot_basis * ROOT_PIVOT)
+	model_root.transform = _base_model_transform * motion_xf
+
+func reset_root_motion() -> void:
+	if model_root != null:
+		model_root.transform = _base_model_transform
 
 func _index_expressions() -> void:
 	if animation_player == null or model_root == null:

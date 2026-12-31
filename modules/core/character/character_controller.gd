@@ -17,7 +17,7 @@ func _ready() -> void:
 	_rig.setup(model)
 
 	_expression_service.setup(_rig)
-	_motion_service.setup(_rig)
+	_motion_service.setup(_rig, _expression_service)
 	_look_at_service.setup(_rig)
 	_speech_service.setup(_expression_service)
 	if _idle_behavior != null:

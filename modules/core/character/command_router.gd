@@ -31,6 +31,25 @@ func dispatch(event: CommandEvent) -> void:
 					event.get_string("name", "idle"),
 					event.get_float("duration", 0.0)
 				)
+		"pose":
+			if _motion_service != null:
+				var raw_bones = event.payload.get("bones", {})
+				var bones_dict: Dictionary = raw_bones if raw_bones is Dictionary else {}
+				_motion_service.set_pose(
+					bones_dict,
+					event.get_string("left_hand", ""),
+					event.get_string("right_hand", ""),
+					event.get_float("duration", 3.0)
+				)
+		"animation":
+			if _motion_service != null:
+				var raw_frames = event.payload.get("keyframes", [])
+				var frames: Array = raw_frames if raw_frames is Array else []
+				_motion_service.play_animation(
+					frames,
+					bool(event.payload.get("loop", false)),
+					event.get_string("name", "custom")
+				)
 		"look_at":
 			if _look_at_service != null:
 				_look_at_service.set_target(event.get_vector3(Vector3(0.0, 1.4, 1.0)))

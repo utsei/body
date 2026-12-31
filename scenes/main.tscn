@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://shared/network/relay_client.gd" id="1_relay"]
 [ext_resource type="Script" path="res://modules/core/character/character_controller.gd" id="2_char"]
@@ -17,6 +17,8 @@
 [ext_resource type="Script" path="res://modules/core/motion/idle_breathing.gd" id="15_idle"]
 [ext_resource type="Script" path="res://modules/core/motion/procedural_gesture.gd" id="16_gesture"]
 [ext_resource type="Script" path="res://modules/core/motion/idle_behavior.gd" id="17_idle_beh"]
+[ext_resource type="Script" path="res://modules/core/motion/hand_pose.gd" id="18_hand"]
+[ext_resource type="Script" path="res://modules/core/motion/keyframe_player.gd" id="19_kf"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -68,6 +70,12 @@ script = ExtResource("15_idle")
 
 [node name="ProceduralGesture" type="Node" parent="CharacterController/MotionService"]
 script = ExtResource("16_gesture")
+
+[node name="HandPose" type="Node" parent="CharacterController/MotionService"]
+script = ExtResource("18_hand")
+
+[node name="KeyframePlayer" type="Node" parent="CharacterController/MotionService"]
+script = ExtResource("19_kf")
 
 [node name="LookAtService" type="Node" parent="CharacterController"]
 script = ExtResource("11_look_svc")
