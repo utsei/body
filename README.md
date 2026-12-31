@@ -43,3 +43,9 @@ Silicon and Intel. Download them from
 On Linux, mark the download executable with
 `chmod +x utsei-body-linux-x86_64`. On macOS, open the DMG and copy the app
 to Applications. The macOS apps are signed ad hoc and lack Apple notarization.
+
+Releases use semantic version tags such as `v1.0.0`. Before merging to
+`main`, bump the version in `VERSION` for a new release. Use the patch
+number for fixes, the minor number for compatible features, and the major
+number for breaking changes. The release workflow skips versions that are
+already tagged.
