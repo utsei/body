@@ -107,23 +107,36 @@ func evaluate() -> void:
 func evaluate_aim() -> void:
 	if source_node == null or target_node == null:
 		return
-	var source_global_transform: Transform3D = _get_source_global_transform() # * source_node.get_bone_pose(source_bone).affine_inverse() * Transform3D(source_node.get_bone_rest(source_bone).basis, Vector3())
-	var target_global_transform: Transform3D = _get_target_global_transform() * target_node.get_bone_pose(target_bone).affine_inverse() # * Transform3D(target_node.get_bone_rest(target_bone).basis, Vector3())
-	var target_rest_transform: Transform3D = target_node.get_bone_rest(target_bone) # .basis.get_rotation_quaternion()
-	# var relative_source_transform: Transform3D = target_rest_transform.affine_inverse() * target_global_transform.affine_inverse() * source_global_transform * source_rest_transform
-	var relative_source_transform: Transform3D = target_global_transform.affine_inverse() * source_global_transform * source_rest_transform
-	var rest_dir: Vector3 = _aim_get_rest_direction(target_rest_transform.basis) # Basis(target_rest_rotation))
-	#if source_bone_name == 'LeftHand':
-	#	print(relative_source_transform.origin.normalized()) # print(source_node.get_bone_pose(source_bone).origin)
-	#  - target_rest_rotation * target_rest_transform.origin
-	var aim_dir: Vector3 = (relative_source_transform.origin - target_rest_origin).normalized() # target_global_transform.origin.direction_to(source_global_transform.origin)
-	#if rest_dir.is_zero_approx() or aim_dir.is_zero_approx():
-	#	return
+	if target_bone == -1:
+		return
+	var target_skel := target_node as Skeleton3D
+	if target_skel == null:
+		return
+	var target_rest_xform: Transform3D = target_skel.get_bone_rest(target_bone)
+	var parent_idx: int = target_skel.get_bone_parent(target_bone)
+	var parent_global_rest: Transform3D = target_skel.get_bone_global_rest(parent_idx) if parent_idx >= 0 else Transform3D.IDENTITY
+	var parent_global_pose: Transform3D = target_skel.get_bone_global_pose(parent_idx) if parent_idx >= 0 else Transform3D.IDENTITY
+
+	var source_rest_origin: Vector3
+	var source_pose_origin: Vector3
+	if same_skeleton:
+		source_rest_origin = target_skel.get_bone_global_rest(source_bone).origin
+		source_pose_origin = target_skel.get_bone_global_pose(source_bone).origin
+	else:
+		var inv_target_skel: Transform3D = target_skel.global_transform.affine_inverse()
+		source_rest_origin = inv_target_skel * _get_source_global_rest().origin
+		source_pose_origin = inv_target_skel * _get_source_global_transform().origin
+
+	var rest_vec: Vector3 = parent_global_rest.affine_inverse() * source_rest_origin - target_rest_xform.origin
+	var aim_vec: Vector3 = parent_global_pose.affine_inverse() * source_pose_origin - target_skel.get_bone_pose_position(target_bone)
+	if rest_vec.is_zero_approx() or aim_vec.is_zero_approx():
+		return
+	var rest_dir: Vector3 = rest_vec.normalized()
+	var aim_dir: Vector3 = aim_vec.normalized()
 	var arc := Quaternion(rest_dir, aim_dir).normalized()
-	#if source_bone_name == 'LeftHand':
-	#	print(str(rest_dir)+","+str(aim_dir))#print(arc.get_euler())
-	#_set_weighted_global_target_rotation(arc)
-	target_node.set_bone_pose_rotation(target_bone, target_rest_transform.basis.get_rotation_quaternion() * arc) # * arc) #  * arc)
+	if weight != 1.0:
+		arc = Quaternion.IDENTITY.slerp(arc, weight)
+	target_skel.set_bone_pose_rotation(target_bone, (arc * target_rest_xform.basis.get_rotation_quaternion()).normalized())
 
 
 func evaluate_roll() -> void:
@@ -221,6 +234,16 @@ func _get_source_global_transform() -> Transform3D:
 		return source_node.global_transform
 	var skeleton: Skeleton3D = source_node as Skeleton3D
 	var ret := skeleton.get_bone_global_pose(source_bone)
+	if not same_skeleton:
+		return skeleton.global_transform * ret
+	return ret
+
+
+func _get_source_global_rest() -> Transform3D:
+	if source_bone == -1:
+		return source_node.global_transform
+	var skeleton: Skeleton3D = source_node as Skeleton3D
+	var ret := skeleton.get_bone_global_rest(source_bone)
 	if not same_skeleton:
 		return skeleton.global_transform * ret
 	return ret
