@@ -101,18 +101,39 @@ func _on_tts_received(result: int, status: int, headers: PackedStringArray, body
 		return
 	_request = null
 	request.queue_free()
-	var audio: AudioStreamMP3
+	var audio: AudioStream
 	if result == HTTPRequest.RESULT_SUCCESS and status == 200 and not body.is_empty():
-		audio = AudioStreamMP3.load_from_buffer(body)
+		audio = _decode_tts_audio(headers, body)
 		for header in headers:
 			if header.to_lower() == "x-utsei-tts-partial: true":
-				push_warning("utsei/body: Edge TTS could only synthesize part of the reply")
+				push_warning("utsei/body: TTS could only synthesize part of the reply")
 				break
 	if audio == null:
 		push_warning("utsei/body: speech audio unavailable (HTTP %d, result %d)" % [status, result])
 	_begin_speech(text, emotion, intensity, audio, actions)
 
-func _begin_speech(text: String, emotion: String, intensity: float, audio: AudioStreamMP3 = null, actions: Dictionary = {}) -> void:
+func _decode_tts_audio(headers: PackedStringArray, body: PackedByteArray) -> AudioStream:
+	var content_type := ""
+	for header in headers:
+		var lower := header.to_lower()
+		if lower.begins_with("content-type:"):
+			content_type = lower.substr("content-type:".length()).strip_edges()
+			break
+	var is_wav := (
+		content_type.begins_with("audio/wav")
+		or content_type.begins_with("audio/x-wav")
+		or content_type.begins_with("audio/wave")
+		or (
+			body.size() >= 12
+			and body.slice(0, 4).get_string_from_ascii() == "RIFF"
+			and body.slice(8, 12).get_string_from_ascii() == "WAVE"
+		)
+	)
+	if is_wav:
+		return AudioStreamWAV.load_from_buffer(body, {"compress/mode": 0})
+	return AudioStreamMP3.load_from_buffer(body)
+
+func _begin_speech(text: String, emotion: String, intensity: float, audio: AudioStream = null, actions: Dictionary = {}) -> void:
 	# Fire deferred look_at/expression/motion/animation at the exact same frame audio begins.
 	if not actions.is_empty():
 		speech_actions_triggered.emit(actions)
