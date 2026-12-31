@@ -27,7 +27,7 @@ func notify_interaction() -> void:
 	_idle_timer = _rng.randf_range(interval_min, interval_max)
 
 func _process(delta: float) -> void:
-	if not enabled:
+	if not enabled or (_motion_service != null and _motion_service.is_busy()):
 		return
 	_idle_timer -= delta
 	if _idle_timer <= 0.0:

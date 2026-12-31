@@ -15,28 +15,37 @@ func play(raw_keyframes: Array, loop: bool = false) -> bool:
 	_elapsed = 0.0
 	_loop = loop
 	_last_expr_frame = -1
-	for item in raw_keyframes:
-		if not (item is Dictionary):
-			continue
+	var ordered: Array[Dictionary] = []
+	for frame in raw_keyframes:
+		if frame is Dictionary:
+			ordered.append(frame)
+	ordered.sort_custom(func(a, b): return float(a.get("time", 0)) < float(b.get("time", 0)))
+	var position_offset := Vector3.ZERO
+	var root_rot_deg := Vector3.ZERO
+	var left_hand := "relaxed"
+	var right_hand := "relaxed"
+	var bones := {}
+	for item in ordered:
 		var t := maxf(float(item.get("time", 0.0)), 0.0)
-		var bones := {}
 		var raw_bones = item.get("bones", {})
 		if raw_bones is Dictionary:
 			for bn in raw_bones.keys():
 				var vec := _to_vec3(raw_bones[bn], Vector3.ZERO)
 				bones[str(bn)] = Vector3(deg_to_rad(vec.x), deg_to_rad(vec.y), deg_to_rad(vec.z))
-		var root_rot_deg := _to_vec3(item.get("rotation", []), Vector3.ZERO)
+		position_offset = _to_vec3(item.get("position"), position_offset)
+		root_rot_deg = _to_vec3(item.get("rotation"), root_rot_deg)
+		left_hand = str(item.get("left_hand", left_hand))
+		right_hand = str(item.get("right_hand", right_hand))
 		_keyframes.append({
 			"time": t,
-			"bones": bones,
-			"position": _to_vec3(item.get("position", []), Vector3.ZERO),
+			"bones": bones.duplicate(),
+			"position": position_offset,
 			"rotation": Vector3(deg_to_rad(root_rot_deg.x), deg_to_rad(root_rot_deg.y), deg_to_rad(root_rot_deg.z)),
-			"left_hand": str(item.get("left_hand", "")),
-			"right_hand": str(item.get("right_hand", "")),
+			"left_hand": left_hand,
+			"right_hand": right_hand,
 			"expression": str(item.get("expression", "")),
 		})
-	_keyframes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["time"]) < float(b["time"]))
-	if _keyframes.is_empty():
+	if _keyframes.size() < 2 or _keyframes[-1]["time"] <= 0.0:
 		_active = false
 		return false
 	_total_duration = maxf(float(_keyframes[-1]["time"]), 0.05)
@@ -62,9 +71,7 @@ func sample(delta: float) -> Dictionary:
 			_elapsed = fmod(_elapsed, _total_duration)
 			_last_expr_frame = -1
 		else:
-			stop()
-			finished.emit()
-			return {}
+			_elapsed = _total_duration
 
 	var idx_a := 0
 	for i in range(_keyframes.size()):
@@ -80,12 +87,7 @@ func sample(delta: float) -> Dictionary:
 	var bones_out := {}
 	var bones_a: Dictionary = kf_a["bones"]
 	var bones_b: Dictionary = kf_b["bones"]
-	var all_keys := {}
-	for k in bones_a.keys():
-		all_keys[k] = true
-	for k in bones_b.keys():
-		all_keys[k] = true
-	for bn in all_keys.keys():
+	for bn in bones_b:
 		var va: Vector3 = bones_a.get(bn, Vector3.ZERO)
 		var vb: Vector3 = bones_b.get(bn, va)
 		bones_out[bn] = va.lerp(vb, u)
@@ -104,6 +106,9 @@ func sample(delta: float) -> Dictionary:
 		var expr := str(kf_a["expression"])
 		if not expr.is_empty():
 			out["expression"] = expr
+	if not _loop and _elapsed >= _total_duration:
+		stop()
+		finished.emit()
 	return out
 
 func _to_vec3(val, fallback: Vector3) -> Vector3:
