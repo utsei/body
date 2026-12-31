@@ -5,6 +5,7 @@
 # Export builds
 export/
 builds/
+dist/
 
 # OS
 .DS_Store

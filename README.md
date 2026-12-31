@@ -26,3 +26,15 @@ Quickstart:
 ```
 
 License: MIT
+
+## Desktop releases
+
+The [desktop workflow](.github/workflows/desktop.yml) builds Windows x86-64,
+Linux x86-64, macOS Apple Silicon, and macOS Intel. Pull requests targeting
+`main` receive build artifacts. Pushes to `main` publish all four ZIPs on
+[GitHub Releases](https://github.com/utsei/body/releases) after every build
+passes. The workflow can also be run manually on `main`.
+
+Extract the ZIP and keep the executable alongside its `.pck` on Windows
+and Linux. The macOS ZIPs contain an ad hoc signed `.app` without Apple
+notarization.
