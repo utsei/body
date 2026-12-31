@@ -14,21 +14,23 @@ Third-party 3D models stored in this directory are **not** authored by the Utsei
 4. Register the model in `modules/core/character/character_controller.gd`:
    ```gdscript
    const MODELS: Dictionary = {
+   	"pixiv": "res://assets/models/pixiv_vrm1_sample.vrm",
    	"faafaa": "res://assets/models/faafaa-vrm_free/faa-free.vrm",
    	"shino": "res://assets/models/Shino-vrm-v2.1/Shino-v2.1.vrm",
    }
    const DEFAULT_MODEL := "faafaa"
+   const FALLBACK_MODEL := "pixiv"
 
-   @export_enum("faafaa", "shino") var active_model: String = DEFAULT_MODEL
+   @export_enum("pixiv", "faafaa", "shino") var active_model: String = DEFAULT_MODEL
    ```
    If you want to add another hotkey, add a branch in `_unhandled_input()`.
-5. Switch models in any of three ways:
-   - **Runtime hotkeys:** `1` (`faafaa`), `2` (`shino`), `M` (cycle through `MODELS`).
+5. Switch models in any of these ways:
+   - **Runtime hotkeys:** `1` (`pixiv`), `2` (`faafaa`), `3` (`shino`), `M` (cycle through installed models in `MODELS`).
    - **Startup default:** change `DEFAULT_MODEL` in `character_controller.gd`.
    - **Godot Inspector:** select `CharacterController` in `scenes/main.tscn` and change `Active Model`.
    - **Script API:** call `character_controller.switch_model("<key>")` or `character_controller.cycle_model()`.
 
-If the model specified by `DEFAULT_MODEL` is missing on disk, Body logs a warning and falls back to the `Model` node embedded in `scenes/main.tscn` (`pixiv_vrm1_sample.vrm`).
+If the model specified by `DEFAULT_MODEL` is missing on disk, Body logs a warning and falls back to `FALLBACK_MODEL` (`"pixiv"`, `pixiv_vrm1_sample.vrm`).
 
 ## `pixiv_vrm1_sample.vrm` (tracked default)
 
