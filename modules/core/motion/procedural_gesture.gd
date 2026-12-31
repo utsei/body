@@ -390,14 +390,36 @@ func sample_speaking(delta: float, level: float, active: bool) -> Dictionary:
 		).normalized()
 		var palm := Vector3(side * -0.78, (0.50 if lead else 0.36) + 0.12 * sin(phase * 0.65) * amp, 0.22).normalized()
 		_arm(bones, side, wrist, fingers, palm)
+	var hip_pitch := deg_to_rad(0.9 * sin(t * 1.18 + 0.2) * amp * _speak_blend)
+	var hip_yaw := deg_to_rad(2.2 * sin(t * 0.72 + 0.5) * amp * _speak_blend)
+	var hip_roll := deg_to_rad(1.4 * sin(t * 0.94) * amp * _speak_blend)
+	var shoulder_bob := deg_to_rad(1.6 * sin(t * 1.45 - 0.3) * amp * _speak_blend)
 	return {
 		"weight": _speak_blend,
 		"overrides": bones,
 		"left_hand": "relaxed",
 		"right_hand": "relaxed",
 		"additive": {
-			"Chest": Vector3(deg_to_rad(1.2 * sin(t * 1.27) * amp * _speak_blend), deg_to_rad(2.0 * sin(t * 0.83) * _speak_blend), 0.0),
-			"Neck": Vector3(deg_to_rad(2.2 * sin(t * 1.93) * amp * _speak_blend), deg_to_rad(-1.5 * sin(t * 0.79) * _speak_blend), deg_to_rad(2.8 * sin(t * 1.07) * _speak_blend)),
+			"Hips": Vector3(hip_pitch, hip_yaw, hip_roll),
+			"LeftUpperLeg": Vector3(-hip_pitch * 0.45, -hip_yaw * 0.55, -hip_roll * 0.55),
+			"RightUpperLeg": Vector3(-hip_pitch * 0.45, -hip_yaw * 0.55, -hip_roll * 0.55),
+			"Spine": Vector3(
+				deg_to_rad(1.4 * sin(t * 1.33 - 0.25) * amp * _speak_blend),
+				deg_to_rad(-1.3 * sin(t * 0.76 + 0.2) * amp * _speak_blend),
+				deg_to_rad(-1.1 * sin(t * 0.94 - 0.4) * amp * _speak_blend)
+			),
+			"Chest": Vector3(
+				deg_to_rad(2.4 * sin(t * 1.27) * amp * _speak_blend),
+				deg_to_rad(3.6 * sin(t * 0.83) * amp * _speak_blend),
+				deg_to_rad(1.6 * sin(t * 1.01 + 0.6) * amp * _speak_blend)
+			),
+			"Neck": Vector3(
+				deg_to_rad(3.2 * sin(t * 1.93) * amp * _speak_blend),
+				deg_to_rad(-2.2 * sin(t * 0.79) * amp * _speak_blend),
+				deg_to_rad(3.4 * sin(t * 1.07) * amp * _speak_blend)
+			),
+			"LeftShoulder": Vector3(0.0, 0.0, shoulder_bob),
+			"RightShoulder": Vector3(0.0, 0.0, -shoulder_bob * 1.25),
 		},
 	}
 

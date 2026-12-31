@@ -343,7 +343,7 @@ func _on_secondary_process_modification_processed() -> void:
 # Called every frame. 'delta' is the elapsed time since the previous frame.
 func do_process(delta: float) -> void:
 	if not Engine.is_editor_hint() or check_for_editor_update():
-		tick_spring_bones(delta)
+		tick_spring_bones(clampf(delta, 0.0, 1.0 / 30.0))
 	elif Engine.is_editor_hint():
 		if secondary_gizmo != null:
 			if skel != null:

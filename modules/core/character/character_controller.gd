@@ -6,13 +6,16 @@ const MODELS: Dictionary = {
 	"faafaa": "res://assets/models/faafaa-vrm_free/faa-free.vrm",
 	"shino": "res://assets/models/Shino-vrm-v2.1/Shino-v2.1.vrm",
 }
-const DEFAULT_MODEL := "faafaa"
+const DEFAULT_MODEL := "shino"
 const FALLBACK_MODEL := "pixiv"
 
 @export_enum("pixiv", "faafaa", "shino") var active_model: String = DEFAULT_MODEL
 @export var relay_client_path: NodePath
 @export var camera_path: NodePath
 @export var model_path: NodePath = NodePath("Model")
+@export var drag_smooth_speed: float = 16.0
+@export var max_drag_distance: float = 2.5
+@export var max_drag_speed: float = 3.5
 
 @onready var _rig: VRMRig = $VRMRig
 @onready var _router: CommandRouter = $CommandRouter
@@ -21,14 +24,20 @@ const FALLBACK_MODEL := "pixiv"
 @onready var _look_at_service: LookAtService = $LookAtService
 @onready var _speech_service: SpeechService = $SpeechService
 @onready var _idle_behavior: IdleBehavior = get_node_or_null("IdleBehavior") as IdleBehavior
+@onready var _spring_bone_service: SpringBoneService = get_node_or_null("SpringBoneService") as SpringBoneService
 
 var _camera: OrbitCamera
 var _relay: RelayClient
 var _current_model_key: String = ""
+var _target_position: Vector3 = Vector3.ZERO
 
 func _ready() -> void:
+	_target_position = position
 	_camera = get_node_or_null(camera_path) as OrbitCamera if not camera_path.is_empty() else null
 	_relay = get_node_or_null(relay_client_path) as RelayClient if not relay_client_path.is_empty() else null
+	if _camera != null:
+		_camera.character_drag_requested.connect(_on_character_drag_requested)
+		_camera.reset_requested.connect(reset_character_position)
 
 	_speech_service.speech_started.connect(func(_text: String, _emotion: String) -> void:
 		_motion_service.set_speaking(true)
@@ -46,6 +55,33 @@ func _ready() -> void:
 		var fallback := get_node_or_null(model_path) as Node3D
 		if fallback != null:
 			_bind_model(fallback)
+
+func _process(delta: float) -> void:
+	var dt := clampf(delta, 0.0, 1.0 / 30.0)
+	var offset := _target_position - position
+	if offset.length_squared() > 0.0000001:
+		var alpha := 1.0 - exp(-dt * drag_smooth_speed)
+		var step := offset * alpha
+		var max_step := max_drag_speed * dt
+		if max_step > 0.0 and step.length() > max_step:
+			step = step.normalized() * max_step
+		position += step
+	if _spring_bone_service != null:
+		if _motion_service != null:
+			_spring_bone_service.set_speech_state(_motion_service.is_speaking(), _motion_service.get_speech_level())
+		_spring_bone_service.update_anchor(dt)
+
+func reset_character_position() -> void:
+	_target_position = Vector3.ZERO
+
+func _on_character_drag_requested(world_delta: Vector3) -> void:
+	var next_target := _target_position + world_delta
+	var horiz := Vector2(next_target.x, next_target.z)
+	if horiz.length() > max_drag_distance:
+		horiz = horiz.normalized() * max_drag_distance
+		next_target.x = horiz.x
+		next_target.z = horiz.y
+	_target_position = next_target
 
 func switch_model(model_key: String) -> bool:
 	var path: String = str(MODELS.get(model_key, ""))
@@ -99,6 +135,8 @@ func cycle_model() -> void:
 
 func _bind_model(model: Node3D) -> void:
 	_rig.setup(model)
+	if _spring_bone_service != null:
+		_spring_bone_service.setup(_rig, self)
 	if _camera != null:
 		_camera.fit_to_rig(_rig)
 	_expression_service.setup(_rig)

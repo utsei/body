@@ -66,6 +66,12 @@ func set_speaking(active: bool) -> void:
 func set_speech_level(level: float) -> void:
 	_speech_level = clampf(level, 0.0, 1.0)
 
+func is_speaking() -> bool:
+	return _speaking
+
+func get_speech_level() -> float:
+	return _speech_level
+
 func play_motion(motion_name: String, duration: float = 0.0) -> void:
 	print("utsei/body: motion=%s duration=%.2f" % [motion_name, duration])
 	clear_pose()

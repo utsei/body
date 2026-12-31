@@ -1,6 +1,9 @@
 extends Camera3D
 class_name OrbitCamera
 
+signal character_drag_requested(world_delta: Vector3)
+signal reset_requested
+
 @export var target: Vector3 = Vector3(0.0, 0.92, 0.0)
 @export var closeup_target: Vector3 = Vector3(0.0, 1.46, 0.04)
 @export var distance: float = 2.2
@@ -15,6 +18,7 @@ class_name OrbitCamera
 @export var zoom_step: float = 0.12
 
 @export var auto_fit_to_rig: bool = true
+@export var pan_moves_character: bool = true
 
 var _target: Vector3
 var _distance: float
@@ -93,6 +97,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and mb.double_click:
 				reset_view()
+				reset_requested.emit()
 			elif mb.pressed and mb.shift_pressed:
 				_dragging_pan = true
 				_dragging_orbit = false
@@ -117,9 +122,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pitch_deg = clampf(_pitch_deg + mm.relative.y * orbit_sensitivity, min_pitch_deg, max_pitch_deg)
 			_update_transform()
 		elif _dragging_pan:
-			var scale := pan_sensitivity * _distance
-			_target += (-global_basis.x * mm.relative.x + global_basis.y * mm.relative.y) * scale
-			_update_transform()
+			if pan_moves_character:
+				var horiz_right := Vector3(global_basis.x.x, 0.0, global_basis.x.z)
+				if horiz_right.length_squared() < 0.0001:
+					horiz_right = Vector3.RIGHT
+				else:
+					horiz_right = horiz_right.normalized()
+				var viewport_h := maxf(get_viewport().get_visible_rect().size.y, 1.0)
+				var world_per_px := (2.0 * _distance * tan(deg_to_rad(fov) * 0.5)) / viewport_h
+				character_drag_requested.emit(horiz_right * mm.relative.x * world_per_px)
+			else:
+				var scale := pan_sensitivity * _distance
+				_target += (-global_basis.x * mm.relative.x + global_basis.y * mm.relative.y) * scale
+				_update_transform()
 	elif event is InputEventMagnifyGesture:
 		var mg := event as InputEventMagnifyGesture
 		if mg.factor > 0.0:
@@ -128,6 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo and key.keycode == KEY_R:
 			reset_view()
+			reset_requested.emit()
 
 func _zoom(factor: float) -> void:
 	_distance = clampf(_distance * factor, min_distance, max_distance)
