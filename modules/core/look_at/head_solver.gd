@@ -16,6 +16,8 @@ func setup(rig: VRMRig, config: LookAtConfig) -> void:
 func update(delta: float, active: bool, target_world: Vector3) -> void:
 	if _rig == null or _rig.skeleton == null or _rig.head_bone_idx < 0:
 		return
+	if _rig.head_pose_override:
+		return
 
 	var goal_rot := _rig.head_rest_rotation
 	if active:

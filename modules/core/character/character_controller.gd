@@ -6,7 +6,7 @@ const MODELS: Dictionary = {
 	"faafaa": "res://assets/models/faafaa-vrm_free/faa-free.vrm",
 	"shino": "res://assets/models/Shino-vrm-v2.1/Shino-v2.1.vrm",
 }
-const DEFAULT_MODEL := "shino"
+const DEFAULT_MODEL := "faafaa"
 const FALLBACK_MODEL := "pixiv"
 
 @export_enum("pixiv", "faafaa", "shino") var active_model: String = DEFAULT_MODEL
@@ -58,6 +58,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var dt := clampf(delta, 0.0, 1.0 / 30.0)
+	var prev_pos := position
 	var offset := _target_position - position
 	if offset.length_squared() > 0.0000001:
 		var alpha := 1.0 - exp(-dt * drag_smooth_speed)
@@ -66,9 +67,13 @@ func _process(delta: float) -> void:
 		if max_step > 0.0 and step.length() > max_step:
 			step = step.normalized() * max_step
 		position += step
-	if _spring_bone_service != null:
-		if _motion_service != null:
+	if _motion_service != null:
+		var world_vel := (position - prev_pos) / dt if dt > 0.0 else Vector3.ZERO
+		var local_vel := global_transform.basis.inverse() * world_vel
+		_motion_service.set_local_velocity(local_vel)
+		if _spring_bone_service != null:
 			_spring_bone_service.set_speech_state(_motion_service.is_speaking(), _motion_service.get_speech_level())
+	if _spring_bone_service != null:
 		_spring_bone_service.update_anchor(dt)
 
 func reset_character_position() -> void:

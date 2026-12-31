@@ -10,12 +10,13 @@ const SUPPORTED := [
 	"idle", "nod", "shake", "wave", "bow", "tilt",
 	"thumbs_up", "peace", "clap", "raise_hand",
 	"shrug", "cheer", "think", "point", "hips", "cross_arms",
-	"hug", "salto", "frontflip", "jump", "spin", "dance"
+	"hug", "salto", "frontflip", "jump", "spin"
 ]
 
 func play(gesture_name: String, duration: float = 0.0) -> bool:
 	var lower := gesture_name.to_lower()
 	match lower:
+		"hi", "hello", "hai", "halo": lower = "wave"
 		"thumb_up", "thumbsup", "like", "jempol": lower = "thumbs_up"
 		"v", "victory": lower = "peace"
 		"hand_on_hip", "hands_on_hips": lower = "hips"
@@ -25,7 +26,6 @@ func play(gesture_name: String, duration: float = 0.0) -> bool:
 		"salto_depan": lower = "frontflip"
 		"lompat", "hop": lower = "jump"
 		"putar", "twirl": lower = "spin"
-		"joget", "menari": lower = "dance"
 	if not SUPPORTED.has(lower):
 		return false
 	_active = lower
@@ -54,7 +54,6 @@ func play(gesture_name: String, duration: float = 0.0) -> bool:
 			"frontflip": _duration = 1.6
 			"jump": _duration = 1.15
 			"spin": _duration = 1.5
-			"dance": _duration = 3.6
 			_: _duration = 0.0
 	return true
 
@@ -177,7 +176,7 @@ func sample(delta: float) -> Dictionary:
 						var spread := smoothstep(-0.65, 1.0, cos((t - 0.38) * TAU * 2.5))
 						preset = "clap"
 						lean = 2.0 + 1.5 * (1.0 - spread)
-						_arm(bones, side, Vector3(0.012 + 0.101 * spread, -0.085 + 0.012 * spread, 0.31), Vector3(side * (0.20 * spread - 0.08), 1, 0.48), inward)
+						_arm(bones, side, Vector3(0.014 + 0.101 * spread, -0.085 + 0.012 * spread, 0.31), Vector3(side * (0.20 * spread - 0.08), 1, 0.48), inward)
 					"shrug":
 						var lift_bob := 0.015 * sin(t * TAU * 0.9)
 						_arm(bones, side, Vector3(0.32, -0.15 + lift_bob, 0.21), Vector3(side * 0.68, 0.22, 0.70).normalized(), Vector3(-side * 0.15, 0.95, 0.28).normalized())
@@ -320,43 +319,6 @@ func sample(delta: float) -> Dictionary:
 				"plant_feet": true,
 				"root_rotation": Vector3(0.0, rot_y, 0.0),
 			}
-		"dance":
-			var beat := t * TAU * 1.45
-			var sway := sin(beat)
-			var bounce := sway * sway
-			var dance_bones := {
-				"LeftUpperLeg": Vector3(deg_to_rad(-14.0 * bounce), 0.0, 0.0),
-				"LeftFoot": Vector3(deg_to_rad(-10.0 * bounce), 0, 0),
-				"LeftLowerLeg": Vector3(deg_to_rad(24.0 * bounce), 0.0, 0.0),
-				"RightUpperLeg": Vector3(deg_to_rad(-14.0 * bounce), 0.0, 0.0),
-				"RightFoot": Vector3(deg_to_rad(-10.0 * bounce), 0, 0),
-				"RightLowerLeg": Vector3(deg_to_rad(24.0 * bounce), 0.0, 0.0),
-			}
-			for side in [-1, 1]:
-				var phase := beat + (0.0 if side > 0 else PI)
-				var arm_wave := sin(phase)
-				var wrist := Vector3(
-					0.24 + 0.045 * side * sway,
-					-0.14 + 0.095 * arm_wave + 0.02 * bounce,
-					0.22 + 0.045 * cos(phase)
-				)
-				var fingers := Vector3(-side * 0.22 + 0.16 * sway, 0.55 + 0.35 * arm_wave, 0.75).normalized()
-				var palm := Vector3(-side * 0.55, 0.35, 0.75).normalized()
-				_arm(dance_bones, side, wrist, fingers, palm)
-			return {
-				"weight": env,
-				"left_hand": "open",
-				"right_hand": "open",
-				"overrides": dance_bones,
-				"additive": {
-					"Hips": Vector3(0.0, deg_to_rad(10.0 * sway * env), deg_to_rad(6.0 * sway * env)),
-					"Spine": Vector3(0.0, deg_to_rad(-8.0 * sway * env), deg_to_rad(-4.0 * sway * env)),
-					"Chest": Vector3(deg_to_rad(4.0 * bounce * env), 0.0, deg_to_rad(-5.0 * sway * env)),
-					"Neck": Vector3(0.0, 0.0, deg_to_rad(8.0 * sway * env)),
-				},
-				"root_offset": Vector3(0.04 * sway * env, 0, 0),
-				"plant_feet": true,
-			}
 	return {}
 
 var _speak_time: float = 0.0
@@ -421,6 +383,12 @@ func sample_speaking(delta: float, level: float, active: bool) -> Dictionary:
 			"LeftShoulder": Vector3(0.0, 0.0, shoulder_bob),
 			"RightShoulder": Vector3(0.0, 0.0, -shoulder_bob * 1.25),
 		},
+		"root_offset": Vector3(
+			0.022 * sin(t * 0.94) * amp * _speak_blend,
+			0.0,
+			0.009 * sin(t * 0.68 + 0.4) * amp * _speak_blend
+		),
+		"plant_feet": true,
 	}
 
 func _envelope(t: float, total: float) -> float:

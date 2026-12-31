@@ -9,13 +9,17 @@ var _idle_breathing: IdleBreathing
 var _gesture: ProceduralGesture
 var _hand_pose: HandPose
 var _keyframe_player: KeyframePlayer
+var _leg_physics: LegPhysics
 var _remaining_duration: float = 0.0
 var _active_motion: String = "idle"
-var _current_offsets: Dictionary = {} # bone_name -> Vector3 euler
+var _current_offsets: Dictionary = {} # bone_name -> Vector3 euler rad
 var _current_root_offset: Vector3 = Vector3.ZERO
 var _current_root_rot: Vector3 = Vector3.ZERO
 var _managed_bones: Array[String] = []
 var _custom_pose_bones: Dictionary = {} # bone_name -> Vector3 euler rad
+var _custom_root_offset: Vector3 = Vector3.ZERO
+var _custom_root_rot: Vector3 = Vector3.ZERO
+var _custom_plant_feet: bool = false
 var _custom_left_hand: String = ""
 var _custom_right_hand: String = ""
 var _custom_pose_timer: float = -1.0
@@ -27,8 +31,8 @@ const BODY_BONES := [
 	"LeftShoulder", "RightShoulder",
 	"LeftUpperArm", "LeftLowerArm", "LeftHand",
 	"RightUpperArm", "RightLowerArm", "RightHand",
-	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
-	"RightUpperLeg", "RightLowerLeg", "RightFoot"
+	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes",
+	"RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes"
 ]
 
 func setup(rig: VRMRig, expression_service: ExpressionService = null) -> void:
@@ -40,6 +44,12 @@ func setup(rig: VRMRig, expression_service: ExpressionService = null) -> void:
 		_gesture.setup(rig)
 	_hand_pose = get_node_or_null("HandPose") as HandPose
 	_keyframe_player = get_node_or_null("KeyframePlayer") as KeyframePlayer
+	_leg_physics = get_node_or_null("LegPhysics") as LegPhysics
+	if _leg_physics == null:
+		_leg_physics = LegPhysics.new()
+		_leg_physics.name = "LegPhysics"
+		add_child(_leg_physics)
+	_leg_physics.reset()
 	_managed_bones.clear()
 	_managed_bones.append_array(BODY_BONES)
 	if _hand_pose != null:
@@ -50,6 +60,9 @@ func setup(rig: VRMRig, expression_service: ExpressionService = null) -> void:
 	_current_root_offset = Vector3.ZERO
 	_current_root_rot = Vector3.ZERO
 	_custom_pose_bones.clear()
+	_custom_root_offset = Vector3.ZERO
+	_custom_root_rot = Vector3.ZERO
+	_custom_plant_feet = false
 	_custom_left_hand = ""
 	_custom_right_hand = ""
 	_custom_pose_timer = -1.0
@@ -57,6 +70,10 @@ func setup(rig: VRMRig, expression_service: ExpressionService = null) -> void:
 	_speech_level = 0.0
 	# Apply the resting arms and fingers before the first frame is displayed.
 	_process(0.0)
+
+func set_local_velocity(local_vel: Vector3) -> void:
+	if _leg_physics != null:
+		_leg_physics.set_local_velocity(local_vel)
 
 func set_speaking(active: bool) -> void:
 	_speaking = active
@@ -87,17 +104,25 @@ func play_motion(motion_name: String, duration: float = 0.0) -> void:
 	if _gesture != null:
 		_gesture.play(motion_name, duration)
 
-func play_animation(keyframes: Array, loop: bool = false, anim_name: String = "custom") -> void:
-	print("utsei/body: animation='%s' keyframes=%d loop=%s" % [anim_name, keyframes.size(), loop])
+func play_animation(keyframes: Array, loop: bool = false, anim_name: String = "custom", plant_feet: bool = false) -> void:
+	print("utsei/body: animation='%s' keyframes=%d loop=%s plant_feet=%s" % [anim_name, keyframes.size(), loop, plant_feet])
 	clear_pose()
 	if _gesture != null:
 		_gesture.stop()
 	_active_motion = anim_name
 	_remaining_duration = 0.0
 	if _keyframe_player != null:
-		_keyframe_player.play(keyframes, loop)
+		_keyframe_player.play(keyframes, loop, plant_feet)
 
-func set_pose(bones_deg: Dictionary, left_hand: String = "", right_hand: String = "", duration: float = 3.0) -> void:
+func set_pose(
+	bones_deg: Dictionary,
+	left_hand: String = "",
+	right_hand: String = "",
+	duration: float = 3.0,
+	root_offset: Vector3 = Vector3.ZERO,
+	root_rotation_deg: Vector3 = Vector3.ZERO,
+	plant_feet: bool = false
+) -> void:
 	print("utsei/body: pose bones=%d left=%s right=%s duration=%.2f" % [bones_deg.size(), left_hand, right_hand, duration])
 	if _gesture != null:
 		_gesture.stop()
@@ -119,15 +144,27 @@ func set_pose(bones_deg: Dictionary, left_hand: String = "", right_hand: String 
 				deg_to_rad(val.y),
 				deg_to_rad(val.z)
 			)
+	_custom_root_offset = root_offset
+	_custom_root_rot = Vector3(
+		deg_to_rad(root_rotation_deg.x),
+		deg_to_rad(root_rotation_deg.y),
+		deg_to_rad(root_rotation_deg.z)
+	)
+	_custom_plant_feet = plant_feet
 	_custom_left_hand = left_hand if HandPose.is_valid_preset(left_hand) else ""
 	_custom_right_hand = right_hand if HandPose.is_valid_preset(right_hand) else ""
 	_custom_pose_timer = duration if duration > 0.0 else 3.0
 
 func clear_pose() -> void:
 	_custom_pose_bones.clear()
+	_custom_root_offset = Vector3.ZERO
+	_custom_root_rot = Vector3.ZERO
+	_custom_plant_feet = false
 	_custom_left_hand = ""
 	_custom_right_hand = ""
 	_custom_pose_timer = -1.0
+	if _rig != null:
+		_rig.head_pose_override = false
 
 func is_busy() -> bool:
 	return _custom_pose_timer > 0.0 or _remaining_duration > 0.0 or (
@@ -172,6 +209,14 @@ func _process(delta: float) -> void:
 	if not expr_trigger.is_empty() and _expression_service != null:
 		_expression_service.set_expression(expr_trigger, 0.9)
 
+	var use_idle_root := motion_data.is_empty() and _custom_pose_timer < 0.0 and _idle_breathing != null
+	var target_root_offset: Vector3 = _idle_breathing.sample_root_offset() if use_idle_root else (_custom_root_offset if _custom_pose_timer >= 0.0 else motion_data.get("root_offset", Vector3.ZERO))
+	var target_root_rot: Vector3 = _custom_root_rot if _custom_pose_timer >= 0.0 else motion_data.get("root_rotation", Vector3.ZERO)
+	var should_plant: bool = use_idle_root or (_custom_plant_feet if _custom_pose_timer >= 0.0 else bool(motion_data.get("plant_feet", false)))
+
+	var phys_dt := clampf(delta, 0.0, 1.0 / 30.0)
+	var phys_offsets := _leg_physics.sample_offsets(phys_dt, target_root_offset.y) if _leg_physics != null else {}
+
 	var gesture_weight: float = float(motion_data.get("weight", 1.0))
 	var overrides: Dictionary = motion_data.get("overrides", {})
 	var additive: Dictionary = motion_data.get("additive", {})
@@ -193,31 +238,62 @@ func _process(delta: float) -> void:
 				target_euler = Basis.from_euler(target_euler).slerp(Basis.from_euler(overrides[bone_name]), gesture_weight).get_euler()
 			if additive.has(bone_name):
 				target_euler += additive[bone_name]
+		if phys_offsets.has(bone_name):
+			target_euler += phys_offsets[bone_name]
 		var prev_euler: Vector3 = _current_offsets.get(bone_name, target_euler)
-		var speed := tracking if overrides.has(bone_name) else alpha
-		var next_euler := Basis.from_euler(prev_euler).slerp(Basis.from_euler(target_euler), speed).get_euler()
+		var next_euler: Vector3
+		if _leg_physics != null and LegPhysics.is_leg_joint(bone_name):
+			# Second-order spring gives legs, knees, feet, and toes organic inertia and follow-through.
+			next_euler = _leg_physics.step_joint(bone_name, target_euler, phys_dt, overrides.has(bone_name))
+		else:
+			var speed := tracking if overrides.has(bone_name) else alpha
+			next_euler = Basis.from_euler(prev_euler).slerp(Basis.from_euler(target_euler), speed).get_euler()
 		_current_offsets[bone_name] = next_euler
 		_rig.set_bone_skeleton_offset(bone_idx, next_euler)
 
-	var target_root_offset: Vector3 = motion_data.get("root_offset", Vector3.ZERO)
-	var target_root_rot: Vector3 = motion_data.get("root_rotation", Vector3.ZERO)
-	# Snappier blend for airborne flips/jumps so 360-degree spins feel crisp and athletic.
-	var root_alpha := 1.0 - exp(-delta * 45.0)
+	var head_override := _custom_pose_bones.has("Head") or overrides.has("Head")
+	_rig.head_pose_override = head_override
+	if head_override and _rig.head_bone_idx >= 0:
+		var head_target: Vector3 = _custom_pose_bones["Head"] if _custom_pose_bones.has("Head") else overrides["Head"]
+		var prev_head: Vector3 = _current_offsets.get("Head", Vector3.ZERO)
+		var head_speed := tracking if overrides.has("Head") else alpha
+		var next_head := Basis.from_euler(prev_head).slerp(Basis.from_euler(head_target), head_speed).get_euler()
+		_current_offsets["Head"] = next_head
+		_rig.set_bone_skeleton_offset(_rig.head_bone_idx, next_head)
+
+	# Use gentler root damping for idle/speech sway, snappier tracking for athletic jumps/flips.
+	var root_speed := 10.0 if (use_idle_root or (_speaking and _gesture != null and _gesture.get_active() == "idle" and not animated)) else 45.0
+	var root_alpha := 1.0 - exp(-delta * root_speed)
 	_current_root_offset = _current_root_offset.lerp(target_root_offset, root_alpha)
 	_current_root_rot = Vector3(
 		lerp_angle(_current_root_rot.x, target_root_rot.x, root_alpha),
 		lerp_angle(_current_root_rot.y, target_root_rot.y, root_alpha),
 		lerp_angle(_current_root_rot.z, target_root_rot.z, root_alpha)
 	)
-	if motion_data.get("plant_feet", false):
-		# Use the actual blended leg pose so the supporting foot stays on the floor.
+	var has_leg_override := overrides.has("LeftUpperLeg") or overrides.has("RightUpperLeg")
+	var has_toe_override := (
+		overrides.has("LeftToes")
+		or overrides.has("RightToes")
+		or _custom_pose_bones.has("LeftToes")
+		or _custom_pose_bones.has("RightToes")
+	)
+	var grounded_phys := (
+		_leg_physics != null
+		and _leg_physics.has_active_offset()
+		and target_root_offset.y <= 0.005
+		and target_root_rot.length_squared() < 0.0001
+	)
+	if should_plant or grounded_phys:
+		# Use the actual blended/spring-driven leg pose so the supporting foot (or toe) stays on the floor.
+		var include_toes := has_toe_override or (should_plant and (animated or _custom_pose_timer >= 0.0))
+		var check_bones := ["LeftFoot", "RightFoot", "LeftToes", "RightToes"] if include_toes else ["LeftFoot", "RightFoot"]
 		var correction := -INF
-		for foot in ["LeftFoot", "RightFoot"]:
+		for foot in check_bones:
 			var idx := _rig.get_bone_idx(foot)
 			if idx >= 0:
 				var rest := _rig.skeleton.get_bone_global_rest(idx).origin
 				var posed := _rig.skeleton.get_bone_global_pose(idx).origin
 				correction = maxf(correction, rest.y - posed.y)
 		if is_finite(correction):
-			_current_root_offset.y = correction
+			_current_root_offset.y = correction if (should_plant or not has_leg_override) else maxf(_current_root_offset.y, correction)
 	_rig.set_root_motion(_current_root_offset, _current_root_rot)

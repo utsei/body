@@ -37,11 +37,22 @@ func dispatch(event: CommandEvent) -> void:
 			if _motion_service != null:
 				var raw_bones = event.payload.get("bones", {})
 				var bones_dict: Dictionary = raw_bones if raw_bones is Dictionary else {}
+				var raw_pos = event.payload.get("position", [])
+				var root_offset := Vector3.ZERO
+				if raw_pos is Array and raw_pos.size() >= 3:
+					root_offset = Vector3(float(raw_pos[0]), float(raw_pos[1]), float(raw_pos[2]))
+				var raw_rot = event.payload.get("rotation", [])
+				var root_rot := Vector3.ZERO
+				if raw_rot is Array and raw_rot.size() >= 3:
+					root_rot = Vector3(float(raw_rot[0]), float(raw_rot[1]), float(raw_rot[2]))
 				_motion_service.set_pose(
 					bones_dict,
 					event.get_string("left_hand", ""),
 					event.get_string("right_hand", ""),
-					event.get_float("duration", 3.0)
+					event.get_float("duration", 3.0),
+					root_offset,
+					root_rot,
+					bool(event.payload.get("plant_feet", false))
 				)
 		"animation":
 			if _motion_service != null:
@@ -50,7 +61,8 @@ func dispatch(event: CommandEvent) -> void:
 				_motion_service.play_animation(
 					frames,
 					bool(event.payload.get("loop", false)),
-					event.get_string("name", "custom")
+					event.get_string("name", "custom"),
+					bool(event.payload.get("plant_feet", false))
 				)
 		"look_at":
 			if _look_at_service != null:
@@ -58,7 +70,7 @@ func dispatch(event: CommandEvent) -> void:
 		"speak":
 			if _speech_service != null:
 				var actions: Dictionary = {}
-				for key in ["look_at", "motion", "duration", "keyframes", "loop"]:
+				for key in ["look_at", "motion", "duration", "keyframes", "loop", "plant_feet"]:
 					if event.payload.has(key):
 						actions[key] = event.payload[key]
 				_speech_service.speak(
@@ -84,7 +96,8 @@ func _on_speech_actions_triggered(actions: Dictionary) -> void:
 			_motion_service.play_animation(
 				actions["keyframes"],
 				bool(actions.get("loop", false)),
-				str(actions.get("motion", "custom"))
+				str(actions.get("motion", "custom")),
+				bool(actions.get("plant_feet", false))
 			)
 		elif actions.has("motion"):
 			_motion_service.play_motion(

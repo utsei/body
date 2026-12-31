@@ -6,6 +6,7 @@ var skeleton: Skeleton3D
 var animation_player: AnimationPlayer
 var head_bone_idx: int = -1
 var head_rest_rotation: Quaternion = Quaternion.IDENTITY
+var head_pose_override: bool = false
 
 var _bone_indices: Dictionary = {} # String -> int
 var _bone_rest_rotations: Dictionary = {} # int -> Quaternion
@@ -22,6 +23,7 @@ func setup(root: Node3D) -> void:
 	animation_player = null
 	head_bone_idx = -1
 	head_rest_rotation = Quaternion.IDENTITY
+	head_pose_override = false
 
 	if model_root == null:
 		return
@@ -37,8 +39,8 @@ func setup(root: Node3D) -> void:
 			"LeftShoulder", "RightShoulder",
 			"LeftUpperArm", "LeftLowerArm", "LeftHand",
 			"RightUpperArm", "RightLowerArm", "RightHand",
-			"LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
-			"RightUpperLeg", "RightLowerLeg", "RightFoot",
+			"LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes",
+			"RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes",
 			"LeftThumbMetacarpal", "LeftThumbProximal", "LeftThumbDistal",
 			"LeftIndexProximal", "LeftIndexIntermediate", "LeftIndexDistal",
 			"LeftMiddleProximal", "LeftMiddleIntermediate", "LeftMiddleDistal",
@@ -60,6 +62,12 @@ func setup(root: Node3D) -> void:
 
 	animation_player = model_root.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_index_expressions()
+
+func get_bone_names() -> PackedStringArray:
+	var names := PackedStringArray()
+	for k in _bone_indices.keys():
+		names.append(str(k))
+	return names
 
 func get_bone_idx(bone_name: String) -> int:
 	return int(_bone_indices.get(bone_name, -1))

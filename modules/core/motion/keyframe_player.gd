@@ -7,13 +7,15 @@ var _keyframes: Array[Dictionary] = []
 var _total_duration: float = 0.0
 var _elapsed: float = 0.0
 var _loop: bool = false
+var _plant_feet: bool = false
 var _active: bool = false
 var _last_expr_frame: int = -1
 
-func play(raw_keyframes: Array, loop: bool = false) -> bool:
+func play(raw_keyframes: Array, loop: bool = false, plant_feet: bool = false) -> bool:
 	_keyframes.clear()
 	_elapsed = 0.0
 	_loop = loop
+	_plant_feet = plant_feet
 	_last_expr_frame = -1
 	var ordered: Array[Dictionary] = []
 	for frame in raw_keyframes:
@@ -57,6 +59,7 @@ func stop() -> void:
 	_keyframes.clear()
 	_elapsed = 0.0
 	_loop = false
+	_plant_feet = false
 	_last_expr_frame = -1
 
 func is_active() -> bool:
@@ -98,6 +101,7 @@ func sample(delta: float) -> Dictionary:
 		"additive": {},
 		"root_offset": (kf_a["position"] as Vector3).lerp(kf_b["position"] as Vector3, u),
 		"root_rotation": (kf_a["rotation"] as Vector3).lerp(kf_b["rotation"] as Vector3, u),
+		"plant_feet": _plant_feet,
 		"left_hand": str(kf_b["left_hand"]) if u > 0.5 and not str(kf_b["left_hand"]).is_empty() else str(kf_a["left_hand"]),
 		"right_hand": str(kf_b["right_hand"]) if u > 0.5 and not str(kf_b["right_hand"]).is_empty() else str(kf_a["right_hand"]),
 	}
