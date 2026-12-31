@@ -1,8 +1,6 @@
 name: Desktop builds and release
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -14,8 +12,13 @@ env:
   GODOT_VERSION: 4.7.2
 
 jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/checks.yml
+
   build:
-    runs-on: ubuntu-latest
+    needs: checks
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -23,71 +26,53 @@ jobs:
         include:
           - preset: Windows x86_64
             target: windows-x86_64
-            executable: UtseiBody.exe
+            runner: ubuntu-latest
+            executable: utsei-body-windows-x86_64.exe
           - preset: Linux x86_64
             target: linux-x86_64
-            executable: UtseiBody.x86_64
+            runner: ubuntu-latest
+            executable: utsei-body-linux-x86_64
           - preset: macOS Apple Silicon
             target: macos-arm64
-            executable: UtseiBody.zip
+            runner: macos-15
+            executable: utsei-body-macos-arm64.dmg
           - preset: macOS Intel
             target: macos-x86_64
-            executable: UtseiBody.zip
+            runner: macos-15
+            executable: utsei-body-macos-x86_64.dmg
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Install Godot and matching export templates
-        run: |
-          release="${GODOT_VERSION}-stable"
-          base="https://github.com/godotengine/godot-builds/releases/download/$release"
-          editor="Godot_v${release}_linux.x86_64"
-          curl --fail --location --silent --show-error --retry 3 "$base/$editor.zip" -o "$RUNNER_TEMP/godot.zip"
-          curl --fail --location --silent --show-error --retry 3 "$base/Godot_v${release}_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
-          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/godot"
-          templates="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates"
-          mkdir -p "$templates"
-          mv "$RUNNER_TEMP/godot/templates" "$templates/${GODOT_VERSION}.stable"
-          mv "$RUNNER_TEMP/godot/$editor" "$RUNNER_TEMP/godot/godot"
-          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-godot.sh templates
       - name: Prepare architecture-specific macOS template
         if: startsWith(matrix.target, 'macos-')
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          templates="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/${GODOT_VERSION}.stable"
+          templates="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
           python3 .github/scripts/macos-template.py "$templates/macos.zip" "${TARGET#macos-}"
       - name: Import project
         run: godot --headless --import
-      - name: Test animation on Linux
-        if: matrix.target == 'linux-x86_64'
-        run: |
-          godot --headless --script res://tests/clap.gd
-          godot --headless --script res://tests/landing.gd
-      - name: Export and package
+      - name: Export desktop application
         env:
           PRESET: ${{ matrix.preset }}
           TARGET: ${{ matrix.target }}
           EXECUTABLE: ${{ matrix.executable }}
         run: |
-          build="$RUNNER_TEMP/export"
-          package="$GITHUB_WORKSPACE/dist/utsei-body-$TARGET.zip"
-          mkdir -p "$build" dist
-          godot --headless --export-release "$PRESET" "$build/$EXECUTABLE"
-          test -s "$build/$EXECUTABLE"
+          mkdir -p dist
+          godot --headless --export-release "$PRESET" "$GITHUB_WORKSPACE/dist/$EXECUTABLE"
+          test -s "dist/$EXECUTABLE"
           if [[ "$TARGET" == macos-* ]]; then
-            mv "$build/$EXECUTABLE" "$package"
+            hdiutil verify "dist/$EXECUTABLE"
           else
-            test -s "$build/UtseiBody.pck"
-            (cd "$build" && zip -q "$package" ./*)
+            test -z "$(find dist -name '*.pck' -print)"
           fi
-          zip -qj "$package" LICENSE assets/models/README.md
-          unzip -tq "$package"
       - uses: actions/upload-artifact@v6
         with:
           name: utsei-body-${{ matrix.target }}
-          path: dist/utsei-body-${{ matrix.target }}.zip
+          path: dist/${{ matrix.executable }}
           if-no-files-found: error
 
   release:
@@ -99,6 +84,9 @@ jobs:
     concurrency:
       group: body-release-${{ github.sha }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v5
         with:
           pattern: utsei-body-*
@@ -109,7 +97,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="body-$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:12}"
-          assets=(dist/utsei-body-{windows-x86_64,linux-x86_64,macos-arm64,macos-x86_64}.zip)
+          cp assets/models/README.md MODEL-ATTRIBUTION.md
+          assets=(
+            dist/utsei-body-windows-x86_64.exe
+            dist/utsei-body-linux-x86_64
+            dist/utsei-body-macos-arm64.dmg
+            dist/utsei-body-macos-x86_64.dmg
+            LICENSE
+            MODEL-ATTRIBUTION.md
+          )
           for asset in "${assets[@]}"; do
             test -s "$asset"
           done

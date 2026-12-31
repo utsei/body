@@ -33,12 +33,13 @@ License: MIT
 
 ## Desktop releases
 
-The [desktop workflow](.github/workflows/desktop.yml) builds Windows x86-64,
-Linux x86-64, macOS Apple Silicon, and macOS Intel. Pull requests targeting
-`main` receive build artifacts. Pushes to `main` publish all four ZIPs on
-[GitHub Releases](https://github.com/utsei/body/releases) after every build
-passes. The workflow can also be run manually on `main`.
+[Body checks](.github/workflows/checks.yml) run the headless animation tests
+for pull requests targeting `main`. Pushes to `main` run those checks before
+the [desktop workflow](.github/workflows/desktop.yml) publishes standalone
+Windows and Linux executables plus separate macOS disk images for Apple
+Silicon and Intel. Download them from
+[GitHub Releases](https://github.com/utsei/body/releases).
 
-Extract the ZIP and keep the executable alongside its `.pck` on Windows
-and Linux. The macOS ZIPs contain an ad hoc signed `.app` without Apple
-notarization.
+On Linux, mark the download executable with
+`chmod +x utsei-body-linux-x86_64`. On macOS, open the DMG and copy the app
+to Applications. The macOS apps are signed ad hoc and lack Apple notarization.
