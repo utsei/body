@@ -21,7 +21,7 @@ speak       { "text": "Hello!", "emotion": "happy" }
 Quickstart:
 ```text
 1. Start utsei/core locally (make run).
-2. Open this folder in Godot 4.3 or newer.
+2. Open this folder in Godot 4.7 or newer (or run `godot --headless --import` once before CLI play).
 3. Press Play (F5) to connect to ws://localhost:8080/ws.
 ```
 
