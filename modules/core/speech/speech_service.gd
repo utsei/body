@@ -7,6 +7,7 @@ signal speech_level_changed(level: float)
 signal speech_finished()
 
 const SPEECH_BUS_NAME := "UtseiSpeech"
+const SEGMENT_PAUSE_SECONDS := 0.14
 
 # Set this only when Core's HTTP endpoint differs from the relay URL.
 @export var tts_url: String = ""
@@ -20,6 +21,10 @@ var _spectrum: AudioEffectSpectrumAnalyzerInstance
 var _request: HTTPRequest
 var _endpoint: String
 var _is_playing: bool = false
+var _segment_queue: Array[Dictionary] = []
+var _segment_pause_timer: Timer
+var _fallback_emotion: String = ""
+var _fallback_intensity: float = 1.0
 
 func setup(expression_service: ExpressionService, relay_tts_url: String = "") -> void:
 	_expression_service = expression_service
@@ -34,7 +39,12 @@ func setup(expression_service: ExpressionService, relay_tts_url: String = "") ->
 		_player = AudioStreamPlayer.new()
 		_player.bus = SPEECH_BUS_NAME if AudioServer.get_bus_index(SPEECH_BUS_NAME) >= 0 else "Master"
 		add_child(_player)
-		_player.finished.connect(_finish_speech)
+		_player.finished.connect(_on_player_finished)
+	if _segment_pause_timer == null:
+		_segment_pause_timer = Timer.new()
+		_segment_pause_timer.one_shot = true
+		add_child(_segment_pause_timer)
+		_segment_pause_timer.timeout.connect(_play_next_segment)
 
 func _ensure_speech_bus() -> void:
 	var bus_idx := AudioServer.get_bus_index(SPEECH_BUS_NAME)
@@ -81,9 +91,9 @@ func speak(text: String, emotion: String = "", intensity: float = 1.0, actions: 
 	_request = request
 	add_child(request)
 	request.timeout = 48.0
-	request.body_size_limit = 4 * 1024 * 1024
+	request.body_size_limit = 8 * 1024 * 1024
 	request.request_completed.connect(_on_tts_received.bind(request, text, emotion, intensity, actions))
-	var payload := {"text": text}
+	var payload := {"text": text, "segmented": true}
 	if not emotion.is_empty():
 		payload["emotion"] = emotion
 		payload["intensity"] = clampf(intensity, 0.0, 1.0)
@@ -96,6 +106,9 @@ func stop() -> void:
 		_request.cancel_request()
 		_request.queue_free()
 		_request = null
+	_segment_queue.clear()
+	if _segment_pause_timer != null:
+		_segment_pause_timer.stop()
 	_is_playing = false
 	if _player != null:
 		_player.stop()
@@ -120,30 +133,72 @@ func _on_tts_received(result: int, status: int, headers: PackedStringArray, body
 		return
 	_request = null
 	request.queue_free()
-	var audio: AudioStream
-	var pitch_semitones := 0.0
-	var volume_db := 0.0
 	if result == HTTPRequest.RESULT_SUCCESS and status == 200 and not body.is_empty():
-		audio = _decode_tts_audio(headers, body)
-		pitch_semitones = clampf(_parse_float_header(headers, "x-utsei-tts-pitch-semitones"), -4.0, 4.0)
-		volume_db = clampf(_parse_float_header(headers, "x-utsei-tts-volume-db"), -12.0, 6.0)
+		var content_type := _get_header(headers, "content-type")
 		for header in headers:
 			if header.to_lower() == "x-utsei-tts-partial: true":
 				push_warning("utsei/body: TTS could only synthesize part of the reply")
 				break
-	if audio == null:
-		push_warning("utsei/body: speech audio unavailable (HTTP %d, result %d)" % [status, result])
-	_begin_speech(text, emotion, intensity, audio, actions, pitch_semitones, volume_db)
+		if content_type.begins_with("application/json"):
+			var segments := _parse_tts_segments(body)
+			if not segments.is_empty():
+				_begin_speech_segments(text, emotion, intensity, segments, actions)
+				return
+		var audio := _decode_audio_buffer(content_type, body)
+		if audio != null:
+			var pitch_semitones := clampf(_parse_float_header(headers, "x-utsei-tts-pitch-semitones"), -4.0, 4.0)
+			var volume_db := clampf(_parse_float_header(headers, "x-utsei-tts-volume-db"), -12.0, 6.0)
+			var resolved_emotion := _get_header(headers, "x-utsei-tts-emotion")
+			if resolved_emotion.is_empty():
+				resolved_emotion = emotion
+			_begin_speech(text, resolved_emotion, intensity, audio, actions, pitch_semitones, volume_db)
+			return
+	push_warning("utsei/body: speech audio unavailable (HTTP %d, result %d)" % [status, result])
+	_begin_speech(text, emotion, intensity, null, actions)
 
-func _parse_float_header(headers: PackedStringArray, name: String) -> float:
+func _parse_tts_segments(body: PackedByteArray) -> Array[Dictionary]:
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	var result: Array[Dictionary] = []
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return result
+	var raw_segments: Variant = (parsed as Dictionary).get("segments", [])
+	if typeof(raw_segments) != TYPE_ARRAY:
+		return result
+	for entry in raw_segments:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var item := entry as Dictionary
+		var b64 := str(item.get("audio_base64", ""))
+		if b64.is_empty():
+			continue
+		var audio_bytes := Marshalls.base64_to_raw(b64)
+		if audio_bytes.is_empty():
+			continue
+		var content_type := str(item.get("content_type", "")).to_lower()
+		var stream := _decode_audio_buffer(content_type, audio_bytes)
+		if stream == null:
+			continue
+		result.append({
+			"text": str(item.get("text", "")),
+			"emotion": str(item.get("emotion", "")),
+			"pitch_semitones": clampf(float(item.get("pitch_semitones", 0.0)), -4.0, 4.0),
+			"volume_db": clampf(float(item.get("volume_db", 0.0)), -12.0, 6.0),
+			"audio": stream,
+		})
+	return result
+
+func _get_header(headers: PackedStringArray, name: String) -> String:
 	var prefix := name.to_lower() + ":"
 	for header in headers:
 		var lower := header.to_lower()
 		if lower.begins_with(prefix):
-			var raw := lower.substr(prefix.length()).strip_edges()
-			if raw.is_valid_float():
-				return raw.to_float()
-			return 0.0
+			return header.substr(prefix.length()).strip_edges().to_lower()
+	return ""
+
+func _parse_float_header(headers: PackedStringArray, name: String) -> float:
+	var raw := _get_header(headers, name)
+	if raw.is_valid_float():
+		return raw.to_float()
 	return 0.0
 
 func _apply_audio_prosody(pitch_semitones: float, volume_db: float) -> void:
@@ -156,13 +211,7 @@ func _apply_audio_prosody(pitch_semitones: float, volume_db: float) -> void:
 	_pitch_shift.pitch_scale = pow(2.0, pitch_semitones / 12.0) if active else 1.0
 	AudioServer.set_bus_effect_enabled(bus_idx, _pitch_effect_idx, active)
 
-func _decode_tts_audio(headers: PackedStringArray, body: PackedByteArray) -> AudioStream:
-	var content_type := ""
-	for header in headers:
-		var lower := header.to_lower()
-		if lower.begins_with("content-type:"):
-			content_type = lower.substr("content-type:".length()).strip_edges()
-			break
+func _decode_audio_buffer(content_type: String, body: PackedByteArray) -> AudioStream:
 	var is_wav := (
 		content_type.begins_with("audio/wav")
 		or content_type.begins_with("audio/x-wav")
@@ -176,6 +225,40 @@ func _decode_tts_audio(headers: PackedStringArray, body: PackedByteArray) -> Aud
 	if is_wav:
 		return AudioStreamWAV.load_from_buffer(body, {"compress/mode": 0})
 	return AudioStreamMP3.load_from_buffer(body)
+
+func _begin_speech_segments(full_text: String, emotion: String, intensity: float, segments: Array[Dictionary], actions: Dictionary = {}) -> void:
+	if not actions.is_empty():
+		speech_actions_triggered.emit(actions)
+	_fallback_emotion = emotion
+	_fallback_intensity = intensity
+	_segment_queue = segments
+	if _expression_service != null:
+		_expression_service.set_speaking(true)
+		_expression_service.set_hold_locked(true)
+	speech_started.emit(full_text, emotion)
+	_play_next_segment()
+
+func _play_next_segment() -> void:
+	if _segment_queue.is_empty():
+		_finish_speech()
+		return
+	var seg: Dictionary = _segment_queue.pop_front()
+	var audio: AudioStream = seg.get("audio")
+	var seg_text := str(seg.get("text", ""))
+	var seg_emotion := str(seg.get("emotion", ""))
+	var pitch_semitones := float(seg.get("pitch_semitones", 0.0))
+	var volume_db := float(seg.get("volume_db", 0.0))
+	if _expression_service != null:
+		if not seg_emotion.is_empty():
+			_expression_service.set_expression(seg_emotion, _fallback_intensity)
+		elif _fallback_emotion.is_empty():
+			_expression_service.set_expression("neutral", 0.0)
+	_apply_audio_prosody(pitch_semitones, volume_db)
+	_player.stream = audio
+	_player.play()
+	_is_playing = true
+	if _lip_sync != null:
+		_lip_sync.speak(seg_text, audio.get_length(), _spectrum != null)
 
 func _begin_speech(text: String, emotion: String, intensity: float, audio: AudioStream = null, actions: Dictionary = {}, pitch_semitones: float = 0.0, volume_db: float = 0.0) -> void:
 	# Fire deferred look_at/expression/motion/animation at the exact same frame audio begins.
@@ -201,11 +284,25 @@ func _begin_speech(text: String, emotion: String, intensity: float, audio: Audio
 	elif audio == null:
 		_finish_speech()
 
+func _on_player_finished() -> void:
+	if not _segment_queue.is_empty() and _segment_pause_timer != null:
+		_player.stream = null
+		_segment_pause_timer.start(SEGMENT_PAUSE_SECONDS)
+		return
+	_finish_speech()
+
 func _on_lip_sync_finished() -> void:
+	if not _segment_queue.is_empty():
+		return
+	if _segment_pause_timer != null and not _segment_pause_timer.is_stopped():
+		return
 	if _player == null or _player.stream == null:
 		_finish_speech()
 
 func _finish_speech() -> void:
+	_segment_queue.clear()
+	if _segment_pause_timer != null:
+		_segment_pause_timer.stop()
 	_is_playing = false
 	if _player != null:
 		_player.stream = null
