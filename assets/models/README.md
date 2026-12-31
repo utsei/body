@@ -14,7 +14,7 @@ Third-party 3D models stored in this directory are **not** authored by the Utsei
 4. Register the model in `modules/core/character/character_controller.gd`:
    ```gdscript
    const MODELS: Dictionary = {
-   	"pixiv": "res://assets/models/pixiv_vrm1_sample.vrm",
+   	"pixiv": "res://assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm",
    	"faafaa": "res://assets/models/faafaa-vrm_free/faa-free.vrm",
    	"shino": "res://assets/models/Shino-vrm-v2.1/Shino-v2.1.vrm",
    }
@@ -30,9 +30,9 @@ Third-party 3D models stored in this directory are **not** authored by the Utsei
    - **Godot Inspector:** select `CharacterController` in `scenes/main.tscn` and change `Active Model`.
    - **Script API:** call `character_controller.switch_model("<key>")` or `character_controller.cycle_model()`.
 
-If the model specified by `DEFAULT_MODEL` is missing on disk, Body logs a warning and falls back to `FALLBACK_MODEL` (`"pixiv"`, `pixiv_vrm1_sample.vrm`).
+If the model specified by `DEFAULT_MODEL` is missing on disk, Body logs a warning and falls back to `FALLBACK_MODEL` (`"pixiv"`, `pixiv_vrm1_sample/pixiv_vrm1_sample.vrm`).
 
-## `pixiv_vrm1_sample.vrm` (tracked default)
+## `pixiv_vrm1_sample/pixiv_vrm1_sample.vrm` (tracked default)
 
 - **Original Name:** `VRM1_Constraint_Twist_Sample.vrm` (`v1.0.1`)
 - **Format:** VRM 1.0 (54 humanoid bones, 18 preset expressions)

@@ -37,17 +37,17 @@ animation duration to the audio. If Core uses a custom API path, set
 
 ## Models
 
-Body ships with `assets/models/pixiv_vrm1_sample.vrm` (`"pixiv"`) as the built-in default and fallback model in `scenes/main.tscn`.
+Body ships with `assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm` (`"pixiv"`) as the built-in default and fallback model in `scenes/main.tscn`.
 You can install additional `.vrm` models locally without committing them:
 
 1. Extract the `.vrm` archive into `assets/models/<folder>/`.
 2. Run `make import` (or open the project in Godot) so Godot generates `.import` files.
 3. Register the path in `MODELS` inside `modules/core/character/character_controller.gd` (and update `DEFAULT_MODEL`, `@export_enum`, and `_unhandled_input()` if needed).
 
-If the model configured in `DEFAULT_MODEL` is not present locally, Body automatically falls back to `FALLBACK_MODEL` (`"pixiv"`, `pixiv_vrm1_sample.vrm`).
+If the model configured in `DEFAULT_MODEL` is not present locally, Body automatically falls back to `FALLBACK_MODEL` (`"pixiv"`, `pixiv_vrm1_sample/pixiv_vrm1_sample.vrm`).
 
 Switch models at runtime using:
-- **`1`** — `pixiv` (`assets/models/pixiv_vrm1_sample.vrm`, built-in fallback)
+- **`1`** — `pixiv` (`assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm`, built-in fallback)
 - **`2`** — `faafaa` (`assets/models/faafaa-vrm_free/faa-free.vrm`)
 - **`3`** — `shino` (`assets/models/Shino-vrm-v2.1/Shino-v2.1.vrm`)
 - **`M`** — cycle to the next installed model

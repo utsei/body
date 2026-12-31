@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://shared/network/relay_client.gd" id="1_relay"]
 [ext_resource type="Script" path="res://modules/core/character/character_controller.gd" id="2_char"]
-[ext_resource type="PackedScene" path="res://assets/models/pixiv_vrm1_sample.vrm" id="3_vrm"]
+[ext_resource type="PackedScene" path="res://assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm" id="3_vrm"]
 [ext_resource type="Script" path="res://shared/camera/orbit_camera.gd" id="4_cam"]
 [ext_resource type="Script" path="res://shared/vrm/vrm_rig.gd" id="5_rig"]
 [ext_resource type="Script" path="res://modules/core/character/command_router.gd" id="6_router"]

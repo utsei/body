@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dwrhkw2aurfum"
-path="res://.godot/imported/pixiv_vrm1_sample.vrm-8c6838219d9e45dce595d9e7aa092c3f.scn"
+uid="uid://be1woea4exhix"
+path="res://.godot/imported/pixiv_vrm1_sample.vrm-07a0a9942bb96a4100af1881bd12712b.scn"
 
 [deps]
 
-source_file="res://assets/models/pixiv_vrm1_sample.vrm"
-dest_files=["res://.godot/imported/pixiv_vrm1_sample.vrm-8c6838219d9e45dce595d9e7aa092c3f.scn"]
+source_file="res://assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm"
+dest_files=["res://.godot/imported/pixiv_vrm1_sample.vrm-07a0a9942bb96a4100af1881bd12712b.scn"]
 
 [params]
 

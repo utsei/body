@@ -2,7 +2,7 @@ extends Node3D
 class_name CharacterController
 
 const MODELS: Dictionary = {
-	"pixiv": "res://assets/models/pixiv_vrm1_sample.vrm",
+	"pixiv": "res://assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm",
 	"faafaa": "res://assets/models/faafaa-vrm_free/faa-free.vrm",
 	"shino": "res://assets/models/Shino-vrm-v2.1/Shino-v2.1.vrm",
 }
