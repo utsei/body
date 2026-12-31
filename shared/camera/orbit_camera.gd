@@ -2,6 +2,7 @@ extends Camera3D
 class_name OrbitCamera
 
 @export var target: Vector3 = Vector3(0.0, 0.92, 0.0)
+@export var closeup_target: Vector3 = Vector3(0.0, 1.46, 0.04)
 @export var distance: float = 2.2
 @export var min_distance: float = 0.45
 @export var max_distance: float = 6.0
@@ -84,5 +85,8 @@ func _update_transform() -> void:
 		sin(pitch),
 		cos(pitch) * cos(yaw)
 	) * _distance
-	global_position = _target + offset
-	look_at(_target, Vector3.UP)
+	var wide_distance := maxf(min_distance + 0.01, distance)
+	var closeup_weight := 1.0 - smoothstep(min_distance, wide_distance, _distance)
+	var focus := _target + (closeup_target - target) * closeup_weight
+	global_position = focus + offset
+	look_at(focus, Vector3.UP)
