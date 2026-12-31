@@ -73,6 +73,8 @@ func clear_expression() -> void:
 	_reset_timer = -1.0
 	if _blender != null:
 		_blender.clear_layer("emotion")
+		_blender.clear_layer("emotion_brow")
+		_blender.clear_layer("emotion_mouth")
 
 func set_viseme(viseme_name: String, weight: float) -> void:
 	if _blender == null:
@@ -91,9 +93,37 @@ func get_active_mouth_emotion_weight() -> float:
 func _apply_emotion_layer() -> void:
 	if _blender == null or _active_intensity <= 0.0:
 		return
+	var has_split := _rig != null and (
+		_rig.has_expression(_active_expression + ":brow")
+		or _rig.has_expression(_active_expression + ":mouth")
+	)
+	if _speaking and has_split:
+		# Drive brows and mouth separately during speech so Fcl_ALL_* does not shrink/squint the eyes.
+		_blender.clear_layer("emotion")
+		var brow_key := _active_expression + ":brow"
+		if _rig.has_expression(brow_key):
+			_blender.set_layer_weight("emotion_brow", brow_key, _active_intensity)
+		else:
+			_blender.clear_layer("emotion_brow")
+		var mouth_key := _active_expression + ":mouth"
+		if _rig.has_expression(mouth_key):
+			var mouth_effective := _active_intensity
+			if _active_viseme_weight > 0.01:
+				mouth_effective *= clampf(1.0 - _active_viseme_weight * 0.72, 0.35, 1.0)
+			else:
+				mouth_effective *= 0.65
+			_blender.set_layer_weight("emotion_mouth", mouth_key, mouth_effective)
+		else:
+			_blender.clear_layer("emotion_mouth")
+		return
+
+	_blender.clear_layer("emotion_brow")
+	_blender.clear_layer("emotion_mouth")
 	var effective := _active_intensity
-	# Soften Fcl_ALL_* preset while speaking/lip-syncing so the mouth can close and articulate cleanly.
+	# Soften all-in-one presets while speaking/lip-syncing so the mouth articulates and eyes stay open.
 	if config != null and config.mouth_affecting_expressions.has(_active_expression):
+		if _speaking and config.speaking_intensity_caps.has(_active_expression):
+			effective = minf(effective, float(config.speaking_intensity_caps[_active_expression]))
 		if _active_viseme_weight > 0.01:
 			effective *= clampf(1.0 - _active_viseme_weight * 0.72, 0.35, 1.0)
 		elif _speaking:
@@ -108,7 +138,8 @@ func _process(delta: float) -> void:
 		if _reset_timer <= 0.0:
 			clear_expression()
 	if _auto_blink != null and config != null:
-		var suppressed := _active_intensity > 0.4 and config.suppress_blink_expressions.has(_active_expression)
+		var using_split := _speaking and _rig != null and _rig.has_expression(_active_expression + ":brow")
+		var suppressed := not using_split and _active_intensity > 0.4 and config.suppress_blink_expressions.has(_active_expression)
 		var blink_weight := _auto_blink.step(delta, suppressed)
 		_blender.set_layer_weight("blink", "blink", blink_weight)
 	_blender.update(delta)

@@ -119,6 +119,32 @@ func _index_expressions() -> void:
 			})
 		if not bindings.is_empty():
 			_expression_bindings[anim_name] = bindings
+			_index_split_speaking_bindings(anim_name, bindings)
+
+func _index_split_speaking_bindings(anim_name: String, bindings: Array[Dictionary]) -> void:
+	var brow_bindings: Array[Dictionary] = []
+	var mouth_bindings: Array[Dictionary] = []
+	for binding in bindings:
+		var mesh: MeshInstance3D = binding["mesh"]
+		var shape_idx: int = binding["shape_idx"]
+		var weight: float = binding["weight"]
+		var arr_mesh := mesh.mesh as ArrayMesh
+		if arr_mesh == null:
+			continue
+		var shape_name := str(arr_mesh.get_blend_shape_name(shape_idx))
+		if not shape_name.begins_with("Fcl_ALL_"):
+			continue
+		var suffix := shape_name.substr("Fcl_ALL_".length())
+		var brow_idx := mesh.find_blend_shape_by_name("Fcl_BRW_" + suffix)
+		if brow_idx >= 0:
+			brow_bindings.append({"mesh": mesh, "shape_idx": brow_idx, "weight": weight})
+		var mouth_idx := mesh.find_blend_shape_by_name("Fcl_MTH_" + suffix)
+		if mouth_idx >= 0:
+			mouth_bindings.append({"mesh": mesh, "shape_idx": mouth_idx, "weight": weight})
+	if not brow_bindings.is_empty():
+		_expression_bindings[anim_name + ":brow"] = brow_bindings
+	if not mouth_bindings.is_empty():
+		_expression_bindings[anim_name + ":mouth"] = mouth_bindings
 
 func has_expression(expression_name: String) -> bool:
 	return _expression_bindings.has(expression_name)
@@ -127,7 +153,12 @@ func get_expression_bindings(expression_name: String) -> Array:
 	return _expression_bindings.get(expression_name, [])
 
 func get_expression_names() -> PackedStringArray:
-	return PackedStringArray(_expression_bindings.keys())
+	var names := PackedStringArray()
+	for k in _expression_bindings.keys():
+		var key := str(k)
+		if not key.contains(":"):
+			names.append(key)
+	return names
 
 func has_animation(anim_name: String) -> bool:
 	return animation_player != null and animation_player.has_animation(anim_name)

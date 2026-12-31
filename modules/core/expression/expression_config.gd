@@ -27,3 +27,10 @@ class_name ExpressionConfig
 @export var mouth_affecting_expressions: PackedStringArray = PackedStringArray([
 	"happy", "surprised", "angry", "sad", "relaxed"
 ])
+# Fallback caps while speaking for models without separate Fcl_BRW_*/Fcl_MTH_* shapes so eyes stay open.
+@export var speaking_intensity_caps: Dictionary = {
+	"happy": 0.20,
+	"relaxed": 0.25,
+	"angry": 0.35,
+	"sad": 0.35,
+}
