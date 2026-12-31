@@ -18,11 +18,15 @@ look_at     { "x": 0.0, "y": 1.6, "z": 1.0 }
 speak       { "text": "Hello!", "emotion": "happy" }
 ```
 
-Quickstart:
-```text
-1. Start utsei/core locally (make run).
-2. Open this folder in Godot 4.7 or newer (or run `godot --headless --import` once before CLI play).
-3. Press Play (F5) to connect to ws://localhost:8080/ws.
+Run `make run` in the Core repo first, then `make run` here to start Body
+and connect to the local relay. Use `make editor` to open the Godot project
+and `make test` to run the headless animation checks.
+
+`make build` exports Linux x86-64 by default. With matching Godot export
+templates installed, override the target and output path as needed:
+
+```sh
+make build PRESET="Windows x86_64" EXPORT_PATH=builds/UtseiBody.exe
 ```
 
 License: MIT
