@@ -8,6 +8,9 @@ var _blender: ExpressionBlender
 var _auto_blink: AutoBlink
 var _active_expression: String = "neutral"
 var _active_intensity: float = 0.0
+var _active_viseme_weight: float = 0.0
+var _reset_timer: float = -1.0
+var _hold_locked: bool = false
 
 func setup(rig: VRMRig) -> void:
 	_rig = rig
@@ -21,34 +24,80 @@ func setup(rig: VRMRig) -> void:
 		_auto_blink.setup(config)
 	_active_expression = config.default_expression
 	_active_intensity = 0.0
+	_active_viseme_weight = 0.0
+	_reset_timer = -1.0
+	_hold_locked = false
 
-func set_expression(expression_name: String, intensity: float = 1.0) -> void:
+func set_expression(expression_name: String, intensity: float = 1.0, hold_duration: float = -1.0) -> void:
 	print("utsei/body: expression=%s intensity=%.2f" % [expression_name, intensity])
 	if _blender == null:
 		return
 	if intensity <= 0.0 or expression_name == "neutral":
 		clear_expression()
 		return
+	var cap := 1.0
+	if config != null and config.expression_intensity_caps.has(expression_name):
+		cap = float(config.expression_intensity_caps[expression_name])
 	_active_expression = expression_name
-	_active_intensity = clampf(intensity, 0.0, 1.0)
-	_blender.set_layer_weight("emotion", _active_expression, _active_intensity)
+	_active_intensity = clampf(intensity, 0.0, 1.0) * cap
+	_apply_emotion_layer()
+	if hold_duration > 0.0:
+		_reset_timer = hold_duration
+	elif config != null and config.auto_reset_expression:
+		_reset_timer = config.expression_hold_duration
+	else:
+		_reset_timer = -1.0
+
+func set_hold_locked(locked: bool) -> void:
+	_hold_locked = locked
+
+func schedule_reset(delay: float = -1.0) -> void:
+	if _active_intensity <= 0.0:
+		return
+	if delay >= 0.0:
+		_reset_timer = delay
+	elif config != null and config.auto_reset_expression:
+		_reset_timer = config.post_speech_expression_hold
 
 func clear_expression() -> void:
 	_active_expression = config.default_expression if config != null else "neutral"
 	_active_intensity = 0.0
+	_reset_timer = -1.0
 	if _blender != null:
 		_blender.clear_layer("emotion")
 
 func set_viseme(viseme_name: String, weight: float) -> void:
 	if _blender == null:
 		return
-	_blender.set_layer_weight("viseme", viseme_name, weight)
+	_active_viseme_weight = clampf(weight, 0.0, 1.0)
+	_blender.set_layer_weight("viseme", viseme_name, _active_viseme_weight)
+	_apply_emotion_layer()
+
+func get_active_mouth_emotion_weight() -> float:
+	if config == null or _active_intensity <= 0.0:
+		return 0.0
+	if config.mouth_affecting_expressions.has(_active_expression):
+		return _active_intensity
+	return 0.0
+
+func _apply_emotion_layer() -> void:
+	if _blender == null or _active_intensity <= 0.0:
+		return
+	var effective := _active_intensity
+	# Soften Fcl_ALL_* preset slightly while a viseme opens the mouth so shapes don't double-stack.
+	if _active_viseme_weight > 0.01 and config != null and config.mouth_affecting_expressions.has(_active_expression):
+		effective *= clampf(1.0 - _active_viseme_weight * 0.65, 0.55, 1.0)
+	_blender.set_layer_weight("emotion", _active_expression, effective)
 
 func _process(delta: float) -> void:
 	if _blender == null:
 		return
+	if not _hold_locked and _reset_timer >= 0.0:
+		_reset_timer -= delta
+		if _reset_timer <= 0.0:
+			clear_expression()
 	if _auto_blink != null and config != null:
-		var suppressed := _active_intensity > 0.35 and config.suppress_blink_expressions.has(_active_expression)
+		var suppressed := _active_intensity > 0.4 and config.suppress_blink_expressions.has(_active_expression)
 		var blink_weight := _auto_blink.step(delta, suppressed)
 		_blender.set_layer_weight("blink", "blink", blink_weight)
 	_blender.update(delta)

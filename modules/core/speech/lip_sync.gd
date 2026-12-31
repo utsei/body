@@ -7,7 +7,8 @@ signal finished()
 @export var consonant_duration: float = 0.035
 @export var space_pause: float = 0.075
 @export var sentence_pause: float = 0.19
-@export var mouth_open_scale: float = 0.85
+# Tuned for VRoid Fcl_MTH_* shapes: subtle, natural mouth opening instead of wide jaw drop.
+@export var mouth_open_scale: float = 0.36
 
 var _expression_service: ExpressionService
 var _frames: Array[Dictionary] = [] # {viseme, weight, duration}
@@ -30,13 +31,13 @@ func speak(text: String) -> void:
 			"a":
 				_frames.append({"viseme": "aa", "weight": mouth_open_scale, "duration": vowel_duration})
 			"i", "y":
-				_frames.append({"viseme": "ih", "weight": mouth_open_scale * 0.85, "duration": vowel_duration})
+				_frames.append({"viseme": "ih", "weight": mouth_open_scale * 0.68, "duration": vowel_duration})
 			"u", "w":
-				_frames.append({"viseme": "ou", "weight": mouth_open_scale * 0.85, "duration": vowel_duration})
+				_frames.append({"viseme": "ou", "weight": mouth_open_scale * 0.72, "duration": vowel_duration})
 			"e":
-				_frames.append({"viseme": "ee", "weight": mouth_open_scale * 0.8, "duration": vowel_duration})
+				_frames.append({"viseme": "ee", "weight": mouth_open_scale * 0.78, "duration": vowel_duration})
 			"o":
-				_frames.append({"viseme": "oh", "weight": mouth_open_scale * 0.9, "duration": vowel_duration})
+				_frames.append({"viseme": "oh", "weight": mouth_open_scale * 0.88, "duration": vowel_duration})
 			" ", ",", ";", ":":
 				_frames.append({"viseme": "", "weight": 0.0, "duration": space_pause})
 			".", "!", "?", "\n":
@@ -80,4 +81,8 @@ func _advance_frame() -> void:
 		return
 	if _expression_service != null:
 		var frame: Dictionary = _frames[_frame_index]
-		_expression_service.set_viseme(str(frame["viseme"]), float(frame["weight"]))
+		var weight := float(frame["weight"])
+		var emotion_weight := _expression_service.get_active_mouth_emotion_weight()
+		if emotion_weight > 0.0 and weight > 0.0:
+			weight *= clampf(1.0 - emotion_weight * 0.45, 0.55, 1.0)
+		_expression_service.set_viseme(str(frame["viseme"]), weight)

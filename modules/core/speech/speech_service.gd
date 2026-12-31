@@ -18,16 +18,26 @@ func setup(expression_service: ExpressionService) -> void:
 func speak(text: String, emotion: String = "", intensity: float = 1.0) -> void:
 	print("utsei/body: speak='%s' emotion=%s intensity=%.2f" % [text, emotion, intensity])
 	speech_started.emit(text, emotion)
-	if not emotion.is_empty() and _expression_service != null:
-		_expression_service.set_expression(emotion, intensity)
+	if _expression_service != null:
+		if not emotion.is_empty():
+			_expression_service.set_expression(emotion, intensity)
+		_expression_service.set_hold_locked(_lip_sync != null)
 	if _lip_sync != null:
 		_lip_sync.speak(text)
 	else:
+		if _expression_service != null:
+			_expression_service.schedule_reset()
 		speech_finished.emit()
 
 func stop() -> void:
 	if _lip_sync != null:
 		_lip_sync.stop()
+	if _expression_service != null:
+		_expression_service.set_hold_locked(false)
+		_expression_service.schedule_reset()
 
 func _on_lip_sync_finished() -> void:
+	if _expression_service != null:
+		_expression_service.set_hold_locked(false)
+		_expression_service.schedule_reset()
 	speech_finished.emit()
