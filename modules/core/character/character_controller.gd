@@ -9,6 +9,8 @@ var _animation_player: AnimationPlayer
 func _ready() -> void:
 	if not animation_player_path.is_empty():
 		_animation_player = get_node_or_null(animation_player_path) as AnimationPlayer
+	if _animation_player == null:
+		_animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 
 	if not relay_client_path.is_empty():
 		var relay := get_node_or_null(relay_client_path) as RelayClient
@@ -35,7 +37,14 @@ func _on_command_received(event_type: String, payload: Dictionary) -> void:
 
 func apply_expression(expression_name: String, intensity: float) -> void:
 	print("utsei/body: expression=%s intensity=%.2f" % [expression_name, intensity])
-	# Hook blend shapes / VRM expression weights here.
+	if _animation_player == null:
+		return
+	var target := expression_name if intensity > 0.0 else "neutral"
+	if _animation_player.has_animation("RESET"):
+		_animation_player.play("RESET")
+		_animation_player.advance(0.0)
+	if _animation_player.has_animation(target):
+		_animation_player.play(target)
 
 func play_motion(motion_name: String, duration: float) -> void:
 	print("utsei/body: motion=%s duration=%.2f" % [motion_name, duration])

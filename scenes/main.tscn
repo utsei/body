@@ -1,12 +1,26 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://shared/network/relay_client.gd" id="1_relay"]
 [ext_resource type="Script" path="res://modules/core/character/character_controller.gd" id="2_char"]
+[ext_resource type="PackedScene" path="res://assets/models/pixiv_vrm1_sample.vrm" id="3_vrm"]
+[ext_resource type="Script" path="res://shared/camera/orbit_camera.gd" id="4_cam"]
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 1
+background_color = Color(0.14, 0.16, 0.2, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.85, 0.88, 0.95, 1)
+ambient_light_energy = 0.6
 
 [node name="Main" type="Node3D"]
 
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_main")
+
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 3.0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.92, 2.2)
+fov = 50.0
+script = ExtResource("4_cam")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 4, 4)
@@ -17,3 +31,6 @@ script = ExtResource("1_relay")
 [node name="CharacterController" type="Node3D" parent="."]
 script = ExtResource("2_char")
 relay_client_path = NodePath("../RelayClient")
+animation_player_path = NodePath("Model/AnimationPlayer")
+
+[node name="Model" parent="CharacterController" instance=ExtResource("3_vrm")]
