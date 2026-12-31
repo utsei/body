@@ -2,6 +2,7 @@ extends Node
 class_name ProceduralGesture
 
 var _active: String = "idle"
+var _arms := {}
 var _elapsed: float = 0.0
 var _duration: float = 0.0
 
@@ -78,7 +79,7 @@ func sample(delta: float) -> Dictionary:
 	var env := _envelope(t, _duration)
 	match _active:
 		"nod":
-			var nod_wave := sin(t * TAU * 1.65)
+			var nod_wave := 0.25 + 0.75 * sin(t * TAU * 1.65)
 			var follow := sin(t * TAU * 1.65 - 0.45)
 			return {
 				"weight": env,
@@ -95,7 +96,7 @@ func sample(delta: float) -> Dictionary:
 				"overrides": {},
 				"additive": {
 					"Chest": Vector3(0.0, deg_to_rad(-3.0 * shake_wave * env), 0.0),
-					"Neck": Vector3(0.0, deg_to_rad(17.0 * shake_wave * env), 0.0),
+					"Neck": Vector3(0.0, deg_to_rad(15.0 * shake_wave * env), 0.0),
 				},
 			}
 		"tilt":
@@ -104,7 +105,7 @@ func sample(delta: float) -> Dictionary:
 				"overrides": {},
 				"additive": {
 					"Chest": Vector3(0.0, 0.0, deg_to_rad(-3.0 * env)),
-					"Neck": Vector3(deg_to_rad(3.0 * env), 0.0, deg_to_rad(15.0 * env)),
+					"Neck": Vector3(deg_to_rad(3.0 * env), 0.0, deg_to_rad((14.0 + 1.5 * sin(t * PI)) * env)),
 				},
 			}
 		"bow":
@@ -112,216 +113,82 @@ func sample(delta: float) -> Dictionary:
 				"weight": env,
 				"overrides": {},
 				"additive": {
+					"LeftUpperArm": Vector3(deg_to_rad(-30.0 * env), 0, 0),
+					"RightUpperArm": Vector3(deg_to_rad(-30.0 * env), 0, 0),
 					"Spine": Vector3(deg_to_rad(12.0 * env), 0.0, 0.0),
 					"Chest": Vector3(deg_to_rad(18.0 * env), 0.0, 0.0),
 					"Neck": Vector3(deg_to_rad(10.0 * env), 0.0, 0.0),
 				},
 			}
-		"wave":
-			var phase := t * TAU * 1.9
-			var forearm_swing := sin(phase) * 20.0
-			var wrist_swing := sin(phase - 0.55) * 18.0
-			var body_bob := sin(phase * 0.5) * 1.8
+		"wave", "peace", "thumbs_up", "point", "think", "raise_hand":
+			var phase := t * TAU * 1.65
+			var sway := sin(phase)
+			var bones := {}
+			var preset := "open"
+			var tilt := -5.0
+			match _active:
+				"wave":
+					_arm(bones, -1, Vector3(0.31 + 0.055 * sway, 0.16, 0.17), Vector3(0.48 * sin(phase - 0.45), 1, 0.08), Vector3.BACK)
+				"peace":
+					preset = "peace"
+					_arm(bones, -1, Vector3(0.17, 0.09 + 0.01 * sway, 0.18), Vector3(-0.26, 1, 0.1), Vector3.BACK)
+				"thumbs_up":
+					preset = "thumbs_up"
+					_arm(bones, -1, Vector3(0.14, -0.04 + 0.015 * sway, 0.35), Vector3.BACK, Vector3.RIGHT)
+				"point":
+					preset = "point"
+					_arm(bones, -1, Vector3(0.09, -0.035, 0.43), Vector3(0.05, 0.03, 1), Vector3.DOWN)
+				"think":
+					preset = "relaxed"
+					tilt = 9.0
+					_arm(bones, -1, Vector3(0.07, 0.005, 0.14), Vector3(0.4, 1, -0.25), Vector3.FORWARD)
+				"raise_hand":
+					_arm(bones, -1, Vector3(0.22, 0.40, 0.08), Vector3(0.08, 1, 0.08), Vector3.BACK)
 			return {
-				"weight": env,
-				"right_hand": "open",
-				"overrides": {
-					"RightShoulder": Vector3(0.0, deg_to_rad(8.0), deg_to_rad(-5.0)),
-					"RightUpperArm": Vector3(deg_to_rad(-4.0), deg_to_rad(38.0), deg_to_rad(14.0)),
-					"RightLowerArm": Vector3(deg_to_rad(-8.0), deg_to_rad(12.0), deg_to_rad(-102.0 + forearm_swing)),
-					"RightHand": Vector3(0.0, 0.0, deg_to_rad(wrist_swing)),
-				},
+				"weight": env, "overrides": bones, "right_hand": preset,
 				"additive": {
-					"Spine": Vector3(deg_to_rad(2.0 * env), 0.0, deg_to_rad(3.2 * env)),
-					"Chest": Vector3(deg_to_rad(2.5 * env), deg_to_rad(-5.0 * env), deg_to_rad((2.8 + body_bob * 0.4) * env)),
-					"Neck": Vector3(deg_to_rad(-2.0 * env), deg_to_rad(3.0 * env), deg_to_rad(-7.5 * env)),
-					"LeftUpperArm": Vector3(0.0, 0.0, deg_to_rad(-4.0 * env)),
+					"Chest": Vector3(0, deg_to_rad(-4.0 * env), deg_to_rad(2.0 * env)),
+					"Neck": Vector3(deg_to_rad(2.0 * env), 0, deg_to_rad(tilt * env)),
 				},
 			}
-		"thumbs_up":
-			var bounce := sin(t * TAU * 0.9) * 2.5
+		"clap", "shrug", "cheer", "hips", "cross_arms", "hug":
+			var bones := {}
+			var preset := "open"
+			var beat := sin(t * TAU * 2.0)
+			var wrap := smoothstep(0.16, 0.58, p)
+			var lean := 0.0
+			for side in [-1, 1]:
+				var inward: Vector3 = Vector3.LEFT * side
+				match _active:
+					"clap":
+						# Briefly hold contact, then release from the wrists.
+						var spread := smoothstep(-0.65, 1.0, cos((t - 0.38) * TAU * 2.5))
+						preset = "clap"
+						lean = 2.0 + 1.5 * (1.0 - spread)
+						_arm(bones, side, Vector3(0.012 + 0.101 * spread, -0.085 + 0.012 * spread, 0.31), Vector3(side * (0.20 * spread - 0.08), 1, 0.48), inward)
+					"shrug":
+						_arm(bones, side, Vector3(0.39, -0.08, 0.18), Vector3(side, 0.2, 0.6), Vector3.UP)
+						bones["LeftShoulder" if side > 0 else "RightShoulder"] = Vector3(0, 0, side * 0.23)
+					"cheer":
+						preset = "fist"
+						_arm(bones, side, Vector3(0.29, 0.32 + 0.042 * beat, 0.08), Vector3(side * 0.18, 1, 0), Vector3.BACK)
+						lean = -5.0
+					"hips":
+						preset = "relaxed"
+						_arm(bones, side, Vector3(0.15, -0.28, 0.055), Vector3(-0.4 * side, -1, 0.2), inward)
+					"cross_arms":
+						preset = "relaxed"
+						_arm(bones, side, Vector3(-0.105, -0.13 + side * 0.045, 0.17), inward, Vector3.FORWARD)
+					"hug":
+						preset = "relaxed" if wrap > 0.55 else "open"
+						lean = 8.0 * wrap
+						_arm(bones, side, Vector3(0.405 - 0.325 * wrap, -0.08 + side * 0.06 * wrap, 0.26 + 0.06 * wrap), inward * wrap + Vector3.BACK * (1.0 - wrap), inward + Vector3.FORWARD * wrap)
 			return {
-				"weight": env,
-				"right_hand": "thumbs_up",
-				"overrides": {
-					"RightShoulder": Vector3(0.0, deg_to_rad(10.0), deg_to_rad(-4.0)),
-					"RightUpperArm": Vector3(deg_to_rad(6.0), deg_to_rad(52.0), deg_to_rad(32.0)),
-					"RightLowerArm": Vector3(deg_to_rad(-8.0), deg_to_rad(22.0), deg_to_rad(-88.0 + bounce)),
-					"RightHand": Vector3(deg_to_rad(-78.0), deg_to_rad(18.0), deg_to_rad(6.0)),
-				},
+				"weight": env, "overrides": bones, "left_hand": preset, "right_hand": preset,
 				"additive": {
-					"Chest": Vector3(deg_to_rad(-2.0 * env), deg_to_rad(-6.0 * env), deg_to_rad(2.5 * env)),
-					"Neck": Vector3(deg_to_rad(3.0 * env), deg_to_rad(4.0 * env), deg_to_rad(-5.5 * env)),
+					"Chest": Vector3(deg_to_rad(lean * env), 0, 0),
+					"Neck": Vector3(deg_to_rad(-lean * 0.4 * env), 0, deg_to_rad(8.0 * env if _active == "shrug" else 0.0)),
 				},
-			}
-		"peace":
-			var sway := sin(t * TAU * 0.7) * 3.0
-			return {
-				"weight": env,
-				"right_hand": "peace",
-				"overrides": {
-					"RightShoulder": Vector3(0.0, deg_to_rad(8.0), deg_to_rad(-6.0)),
-					"RightUpperArm": Vector3(deg_to_rad(-4.0), deg_to_rad(42.0), deg_to_rad(12.0)),
-					"RightLowerArm": Vector3(deg_to_rad(-10.0), deg_to_rad(18.0), deg_to_rad(-108.0 + sway)),
-					"RightHand": Vector3(deg_to_rad(-14.0), deg_to_rad(-68.0), deg_to_rad(8.0)),
-				},
-				"additive": {
-					"Spine": Vector3(0.0, 0.0, deg_to_rad(3.5 * env)),
-					"Chest": Vector3(deg_to_rad(2.0 * env), deg_to_rad(-6.0 * env), deg_to_rad(3.0 * env)),
-					"Neck": Vector3(deg_to_rad(2.0 * env), deg_to_rad(4.0 * env), deg_to_rad(-9.0 * env)),
-				},
-			}
-		"clap":
-			var clap_wave := absf(sin(t * TAU * 2.2))
-			var arm_spread := clap_wave * 18.0
-			return {
-				"weight": env,
-				"left_hand": "open",
-				"right_hand": "open",
-				"overrides": {
-					"LeftUpperArm": Vector3(deg_to_rad(8.0), deg_to_rad(-64.0 + arm_spread), deg_to_rad(-38.0)),
-					"LeftLowerArm": Vector3(deg_to_rad(-12.0), deg_to_rad(-28.0 + arm_spread * 0.5), deg_to_rad(42.0)),
-					"LeftHand": Vector3(deg_to_rad(75.0), 0.0, deg_to_rad(-8.0)),
-					"RightUpperArm": Vector3(deg_to_rad(8.0), deg_to_rad(64.0 - arm_spread), deg_to_rad(38.0)),
-					"RightLowerArm": Vector3(deg_to_rad(-12.0), deg_to_rad(28.0 - arm_spread * 0.5), deg_to_rad(-42.0)),
-					"RightHand": Vector3(deg_to_rad(-75.0), 0.0, deg_to_rad(8.0)),
-				},
-				"additive": {
-					"Chest": Vector3(deg_to_rad(3.0 * env), 0.0, 0.0),
-				},
-			}
-		"raise_hand":
-			return {
-				"weight": env,
-				"right_hand": "open",
-				"overrides": {
-					"RightShoulder": Vector3(0.0, 0.0, deg_to_rad(-14.0)),
-					"RightUpperArm": Vector3(0.0, deg_to_rad(18.0), deg_to_rad(-72.0)),
-					"RightLowerArm": Vector3(0.0, deg_to_rad(8.0), deg_to_rad(-10.0)),
-					"RightHand": Vector3(0.0, 0.0, deg_to_rad(-6.0)),
-				},
-				"additive": {
-					"Chest": Vector3(deg_to_rad(-3.0 * env), deg_to_rad(-4.0 * env), deg_to_rad(3.0 * env)),
-				},
-			}
-		"shrug":
-			return {
-				"weight": env,
-				"left_hand": "open",
-				"right_hand": "open",
-				"overrides": {
-					"LeftShoulder": Vector3(0.0, 0.0, deg_to_rad(16.0)),
-					"RightShoulder": Vector3(0.0, 0.0, deg_to_rad(-16.0)),
-					"LeftUpperArm": Vector3(0.0, deg_to_rad(-20.0), deg_to_rad(-52.0)),
-					"LeftLowerArm": Vector3(0.0, deg_to_rad(-32.0), deg_to_rad(72.0)),
-					"LeftHand": Vector3(deg_to_rad(-70.0), 0.0, deg_to_rad(-10.0)),
-					"RightUpperArm": Vector3(0.0, deg_to_rad(20.0), deg_to_rad(52.0)),
-					"RightLowerArm": Vector3(0.0, deg_to_rad(32.0), deg_to_rad(-72.0)),
-					"RightHand": Vector3(deg_to_rad(70.0), 0.0, deg_to_rad(10.0)),
-				},
-				"additive": {
-					"Neck": Vector3(0.0, 0.0, deg_to_rad(10.0 * env)),
-				},
-			}
-		"cheer":
-			var hop := sin(t * TAU * 2.2) * 8.0
-			return {
-				"weight": env,
-				"left_hand": "fist",
-				"right_hand": "fist",
-				"overrides": {
-					"LeftShoulder": Vector3(0.0, 0.0, deg_to_rad(14.0)),
-					"RightShoulder": Vector3(0.0, 0.0, deg_to_rad(-14.0)),
-					"LeftUpperArm": Vector3(0.0, deg_to_rad(-14.0), deg_to_rad(64.0 + hop)),
-					"LeftLowerArm": Vector3(0.0, 0.0, deg_to_rad(18.0)),
-					"RightUpperArm": Vector3(0.0, deg_to_rad(14.0), deg_to_rad(-64.0 - hop)),
-					"RightLowerArm": Vector3(0.0, 0.0, deg_to_rad(-18.0)),
-				},
-				"additive": {
-					"Spine": Vector3(deg_to_rad(-4.0 * env), 0.0, 0.0),
-					"Chest": Vector3(deg_to_rad(-5.0 * env), 0.0, 0.0),
-				},
-			}
-		"think":
-			return {
-				"weight": env,
-				"right_hand": "relaxed",
-				"overrides": {
-					"RightShoulder": Vector3(0.0, deg_to_rad(8.0), deg_to_rad(-4.0)),
-					"RightUpperArm": Vector3(deg_to_rad(10.0), deg_to_rad(56.0), deg_to_rad(32.0)),
-					"RightLowerArm": Vector3(deg_to_rad(-12.0), deg_to_rad(32.0), deg_to_rad(-118.0)),
-					"RightHand": Vector3(deg_to_rad(20.0), 0.0, deg_to_rad(10.0)),
-				},
-				"additive": {
-					"Neck": Vector3(deg_to_rad(-4.0 * env), deg_to_rad(6.0 * env), deg_to_rad(11.0 * env)),
-					"Chest": Vector3(deg_to_rad(2.0 * env), 0.0, deg_to_rad(-2.5 * env)),
-				},
-			}
-		"point":
-			return {
-				"weight": env,
-				"right_hand": "point",
-				"overrides": {
-					"RightShoulder": Vector3(0.0, deg_to_rad(8.0), 0.0),
-					"RightUpperArm": Vector3(0.0, deg_to_rad(80.0), deg_to_rad(8.0)),
-					"RightLowerArm": Vector3(0.0, deg_to_rad(10.0), deg_to_rad(-6.0)),
-					"RightHand": Vector3(0.0, 0.0, 0.0),
-				},
-				"additive": {
-					"Chest": Vector3(deg_to_rad(3.0 * env), deg_to_rad(-8.0 * env), 0.0),
-				},
-			}
-		"hips":
-			return {
-				"weight": env,
-				"left_hand": "fist",
-				"right_hand": "fist",
-				"overrides": {
-					"LeftUpperArm": Vector3(0.0, deg_to_rad(-10.0), deg_to_rad(-46.0)),
-					"LeftLowerArm": Vector3(0.0, deg_to_rad(-60.0), deg_to_rad(88.0)),
-					"RightUpperArm": Vector3(0.0, deg_to_rad(10.0), deg_to_rad(46.0)),
-					"RightLowerArm": Vector3(0.0, deg_to_rad(60.0), deg_to_rad(-88.0)),
-				},
-				"additive": {
-					"Chest": Vector3(deg_to_rad(-3.0 * env), 0.0, 0.0),
-				},
-			}
-		"cross_arms":
-			return {
-				"weight": env,
-				"left_hand": "relaxed",
-				"right_hand": "relaxed",
-				"overrides": {
-					"LeftUpperArm": Vector3(deg_to_rad(14.0), deg_to_rad(-52.0), deg_to_rad(-48.0)),
-					"LeftLowerArm": Vector3(deg_to_rad(-10.0), deg_to_rad(-82.0), deg_to_rad(28.0)),
-					"RightUpperArm": Vector3(deg_to_rad(18.0), deg_to_rad(56.0), deg_to_rad(44.0)),
-					"RightLowerArm": Vector3(deg_to_rad(-10.0), deg_to_rad(86.0), deg_to_rad(-28.0)),
-				},
-				"additive": {
-					"Chest": Vector3(deg_to_rad(-2.0 * env), 0.0, 0.0),
-				},
-			}
-		"hug":
-			# Warm open-arm welcome -> gentle wrap inward embrace.
-			var wrap := smoothstep(0.18, 0.55, p)
-			var arm_fwd := lerpf(-40.0, -78.0, wrap)
-			var elbow_wrap := lerpf(-12.0, -68.0, wrap)
-			return {
-				"weight": env,
-				"left_hand": "open" if wrap < 0.5 else "relaxed",
-				"right_hand": "open" if wrap < 0.5 else "relaxed",
-				"overrides": {
-					"LeftUpperArm": Vector3(deg_to_rad(8.0), deg_to_rad(arm_fwd), deg_to_rad(-14.0)),
-					"LeftLowerArm": Vector3(0.0, deg_to_rad(elbow_wrap), deg_to_rad(16.0 * wrap)),
-					"RightUpperArm": Vector3(deg_to_rad(8.0), deg_to_rad(-arm_fwd), deg_to_rad(14.0)),
-					"RightLowerArm": Vector3(0.0, deg_to_rad(-elbow_wrap), deg_to_rad(-16.0 * wrap)),
-				},
-				"additive": {
-					"Spine": Vector3(deg_to_rad(5.0 * wrap * env), 0.0, 0.0),
-					"Chest": Vector3(deg_to_rad(6.0 * wrap * env), 0.0, 0.0),
-					"Neck": Vector3(deg_to_rad(4.0 * wrap * env), 0.0, deg_to_rad(6.0 * wrap * env)),
-				},
-				"root_offset": Vector3(0.0, 0.0, 0.14 * wrap * env),
 			}
 		"salto", "frontflip":
 			var dir := -1.0 if _active == "salto" else 1.0
@@ -330,32 +197,32 @@ func sample(delta: float) -> Dictionary:
 			var tuck := 0.0
 			if p < 0.18:
 				# Crouch anticipation
-				var c := sin((p / 0.18) * PI * 0.5)
-				height = -0.18 * c
+				var c := sin((p / 0.18) * PI)
 				tuck = 0.55 * c
 			elif p < 0.82:
 				# Airborne 360-degree flip
 				var a := (p - 0.18) / 0.64
-				height = sin(a * PI) * 0.92
+				height = 4.0 * a * (1.0 - a) * 0.92
 				rot_x = smoothstep(0.0, 1.0, a) * TAU * dir
 				tuck = sin(a * PI)
 			else:
 				# Soft cushioned landing
 				var l := (p - 0.82) / 0.18
 				var absorb := sin(l * PI)
-				height = -0.14 * absorb
 				rot_x = TAU * dir
 				tuck = 0.45 * absorb
 			return {
-				"weight": 1.0,
+				"weight": smoothstep(0.0, 0.12, p) * smoothstep(1.0, 0.88, p),
 				"left_hand": "fist",
 				"right_hand": "fist",
 				"overrides": {
 					"LeftUpperLeg": Vector3(deg_to_rad(-72.0 * tuck), 0.0, 0.0),
+					"LeftFoot": Vector3(deg_to_rad(-23.0 * tuck), 0, 0),
 					"LeftLowerLeg": Vector3(deg_to_rad(95.0 * tuck), 0.0, 0.0),
 					"RightUpperLeg": Vector3(deg_to_rad(-72.0 * tuck), 0.0, 0.0),
+					"RightFoot": Vector3(deg_to_rad(-23.0 * tuck), 0, 0),
 					"RightLowerLeg": Vector3(deg_to_rad(95.0 * tuck), 0.0, 0.0),
-					"Spine": Vector3(deg_to_rad(28.0 * tuck * dir), 0.0, 0.0),
+					"Spine": Vector3(deg_to_rad(28.0 * tuck), 0.0, 0.0),
 					"LeftUpperArm": Vector3(0.0, deg_to_rad(-38.0 * tuck), deg_to_rad(-42.0 + 30.0 * tuck)),
 					"LeftLowerArm": Vector3(0.0, deg_to_rad(-55.0 * tuck), 0.0),
 					"RightUpperArm": Vector3(0.0, deg_to_rad(38.0 * tuck), deg_to_rad(42.0 - 30.0 * tuck)),
@@ -363,74 +230,82 @@ func sample(delta: float) -> Dictionary:
 				},
 				"additive": {},
 				"root_offset": Vector3(0.0, height, 0.0),
+				"plant_feet": height == 0.0,
 				"root_rotation": Vector3(rot_x, 0.0, 0.0),
 			}
 		"jump":
 			var height := 0.0
 			var knee := 0.0
-			var arm_lift := 0.0
+			var arm_lift := smoothstep(0.08, 0.5, p) * smoothstep(0.94, 0.5, p)
 			if p < 0.2:
-				var c := sin((p / 0.2) * PI * 0.5)
-				height = -0.14 * c
+				var c := sin((p / 0.2) * PI)
 				knee = c
 			elif p < 0.78:
 				var a := (p - 0.2) / 0.58
-				height = sin(a * PI) * 0.52
-				arm_lift = sin(a * PI)
+				height = 4.0 * a * (1.0 - a) * 0.52
 				knee = 0.35 * sin(a * PI)
 			else:
 				var l := (p - 0.78) / 0.22
 				var absorb := sin(l * PI)
-				height = -0.12 * absorb
 				knee = 0.7 * absorb
 			return {
-				"weight": 1.0,
+				"weight": smoothstep(0.0, 0.12, p) * smoothstep(1.0, 0.88, p),
 				"left_hand": "open",
 				"right_hand": "open",
 				"overrides": {
 					"LeftUpperLeg": Vector3(deg_to_rad(-36.0 * knee), 0.0, 0.0),
+					"LeftFoot": Vector3(deg_to_rad(-19.0 * knee), 0, 0),
 					"LeftLowerLeg": Vector3(deg_to_rad(55.0 * knee), 0.0, 0.0),
 					"RightUpperLeg": Vector3(deg_to_rad(-36.0 * knee), 0.0, 0.0),
+					"RightFoot": Vector3(deg_to_rad(-19.0 * knee), 0, 0),
 					"RightLowerLeg": Vector3(deg_to_rad(55.0 * knee), 0.0, 0.0),
-					"LeftUpperArm": Vector3(0.0, 0.0, deg_to_rad(lerpf(-70.0, 58.0, arm_lift))),
-					"RightUpperArm": Vector3(0.0, 0.0, deg_to_rad(lerpf(70.0, -58.0, arm_lift))),
+					"Spine": Vector3(deg_to_rad(16.0 * knee - 5.0 * arm_lift), 0, 0),
+					"LeftLowerArm": Vector3(0, -0.32 * knee, 0.18 * arm_lift),
+					"RightLowerArm": Vector3(0, 0.32 * knee, -0.18 * arm_lift),
+					"LeftUpperArm": Vector3(0.0, 0.0, deg_to_rad(lerpf(-70.0, 49.0, arm_lift))),
+					"RightUpperArm": Vector3(0.0, 0.0, deg_to_rad(lerpf(70.0, -49.0, arm_lift))),
 				},
 				"additive": {},
 				"root_offset": Vector3(0.0, height, 0.0),
+				"plant_feet": height == 0.0,
 			}
 		"spin":
 			var rot_y := smoothstep(0.0, 1.0, p) * TAU
-			var lift := sin(p * PI) * 0.1
+			var turn := sin(p * PI)
 			return {
 				"weight": env,
 				"left_hand": "open",
 				"right_hand": "open",
 				"overrides": {
-					"LeftUpperArm": Vector3(0.0, 0.0, deg_to_rad(-36.0)),
-					"RightUpperArm": Vector3(0.0, 0.0, deg_to_rad(36.0)),
+					"LeftUpperArm": Vector3(0.0, 0.0, deg_to_rad(-36.0 + 24.0 * turn)),
+					"RightUpperArm": Vector3(0.0, 0.0, deg_to_rad(36.0 - 24.0 * turn)),
 				},
 				"additive": {
 					"Chest": Vector3(0.0, 0.0, deg_to_rad(6.0 * sin(p * PI))),
 				},
-				"root_offset": Vector3(0.0, lift, 0.0),
+				"plant_feet": true,
 				"root_rotation": Vector3(0.0, rot_y, 0.0),
 			}
 		"dance":
 			var beat := t * TAU * 1.45
 			var sway := sin(beat)
-			var bounce := absf(sin(beat))
+			var bounce := sway * sway
 			return {
 				"weight": env,
 				"left_hand": "open",
 				"right_hand": "open",
 				"overrides": {
 					"LeftUpperArm": Vector3(deg_to_rad(-18.0 * sway), deg_to_rad(-24.0), deg_to_rad(-28.0 + 38.0 * maxf(0.0, sway))),
+					"LeftHand": Vector3(0.15 * sway, 0, 1.0 * 0.28 * sin(beat - 0.5)),
 					"LeftLowerArm": Vector3(0.0, deg_to_rad(-22.0), deg_to_rad(36.0 + 22.0 * sway)),
 					"RightUpperArm": Vector3(deg_to_rad(18.0 * sway), deg_to_rad(24.0), deg_to_rad(28.0 - 38.0 * maxf(0.0, -sway))),
+					"RightHand": Vector3(0.15 * sway, 0, -1.0 * 0.28 * sin(beat - 0.5)),
 					"RightLowerArm": Vector3(0.0, deg_to_rad(22.0), deg_to_rad(-36.0 + 22.0 * sway)),
 					"LeftUpperLeg": Vector3(deg_to_rad(-14.0 * bounce), 0.0, 0.0),
+					"LeftFoot": Vector3(deg_to_rad(-10.0 * bounce), 0, 0),
 					"LeftLowerLeg": Vector3(deg_to_rad(24.0 * bounce), 0.0, 0.0),
 					"RightUpperLeg": Vector3(deg_to_rad(-14.0 * bounce), 0.0, 0.0),
+					"RightFoot": Vector3(deg_to_rad(-10.0 * bounce), 0, 0),
 					"RightLowerLeg": Vector3(deg_to_rad(24.0 * bounce), 0.0, 0.0),
 				},
 				"additive": {
@@ -439,17 +314,58 @@ func sample(delta: float) -> Dictionary:
 					"Chest": Vector3(deg_to_rad(4.0 * bounce * env), 0.0, deg_to_rad(-5.0 * sway * env)),
 					"Neck": Vector3(0.0, 0.0, deg_to_rad(8.0 * sway * env)),
 				},
-				"root_offset": Vector3(0.08 * sway * env, 0.06 * bounce * env, 0.0),
+				"root_offset": Vector3(0.04 * sway * env, 0, 0),
+				"plant_feet": true,
 			}
 	return {}
 
 func _envelope(t: float, total: float) -> float:
 	if total <= 0.0:
 		return 1.0
-	var fade_in := minf(0.42, total * 0.3)
+	var fade_in := minf(0.5, total * 0.3)
 	var fade_out := minf(0.55, total * 0.35)
 	if t < fade_in:
 		return smoothstep(0.0, fade_in, t)
 	if t > total - fade_out:
 		return smoothstep(total, total - fade_out, t)
 	return 1.0
+
+func setup(rig: VRMRig) -> void:
+	_arms.clear()
+	if rig.skeleton == null:
+		return
+	for prefix in ["Left", "Right"]:
+		var points: Array[Vector3] = []
+		for bone in ["UpperArm", "LowerArm", "Hand"]:
+			var idx := rig.get_bone_idx(prefix + bone)
+			if idx >= 0:
+				points.append(rig.skeleton.get_bone_global_rest(idx).origin)
+		if points.size() == 3:
+			_arms[prefix] = Vector3(absf(points[0].x), points[0].distance_to(points[1]), points[1].distance_to(points[2]))
+
+# Wrist coordinates are measured from the shoulder midpoint, mirrored per side.
+func _arm(bones: Dictionary, side: int, wrist: Vector3, fingers: Vector3, palm: Vector3) -> void:
+	var prefix := "Left" if side > 0 else "Right"
+	var lengths: Vector3 = _arms.get(prefix, Vector3(0.109, 0.22, 0.215))
+	var reach := lengths.y + lengths.z
+	if minf(lengths.y, lengths.z) < 0.001:
+		return
+	var target := wrist * (reach / 0.435)
+	target.x = side * (target.x - lengths.x)
+	var axis := target.normalized()
+	var distance := clampf(target.length(), absf(lengths.y - lengths.z) + 0.001, reach - 0.001)
+	var along := (lengths.y ** 2 - lengths.z ** 2 + distance ** 2) / (2.0 * distance)
+	var pole := Vector3(side * 0.65, -1, -0.45).slide(axis).normalized()
+	var elbow := axis * along + pole * sqrt(maxf(0, lengths.y ** 2 - along ** 2))
+	var upper := Basis(Quaternion(Vector3.RIGHT * side, elbow.normalized()))
+	var lower := _hand_frame(axis * distance - elbow, palm, side)
+	var hand := _hand_frame(fingers, palm, side)
+	bones[prefix + "UpperArm"] = upper.get_euler()
+	bones[prefix + "LowerArm"] = (upper.inverse() * lower).get_euler()
+	bones[prefix + "Hand"] = (lower.inverse() * hand).get_euler()
+
+# In the VRM rest pose fingers extend along ±X and both palms face down.
+func _hand_frame(direction: Vector3, palm: Vector3, side: int) -> Basis:
+	var x := direction.normalized() * side
+	var z := x.cross(-palm).normalized()
+	return Basis(x, z.cross(x), z)
