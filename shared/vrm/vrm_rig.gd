@@ -30,7 +30,9 @@ func setup(root: Node3D) -> void:
 	if skeleton != null:
 		for bn in [
 			"Spine", "Chest", "UpperChest", "Neck", "Head",
-			"LeftUpperArm", "LeftLowerArm", "RightUpperArm", "RightLowerArm"
+			"LeftShoulder", "RightShoulder",
+			"LeftUpperArm", "LeftLowerArm", "LeftHand",
+			"RightUpperArm", "RightLowerArm", "RightHand"
 		]:
 			var idx := skeleton.find_bone(bn)
 			if idx >= 0:
@@ -53,10 +55,10 @@ func set_bone_skeleton_offset(bone_idx: int, skel_offset_euler: Vector3) -> void
 	if skeleton == null or bone_idx < 0:
 		return
 	var parent_idx := skeleton.get_bone_parent(bone_idx)
-	var parent_basis := skeleton.get_bone_global_pose(parent_idx).basis if parent_idx >= 0 else Basis.IDENTITY
+	var parent_rest_basis := skeleton.get_bone_global_rest(parent_idx).basis if parent_idx >= 0 else Basis.IDENTITY
 	var rest_global_basis := skeleton.get_bone_global_rest(bone_idx).basis
 	var offset_basis := Basis.from_euler(skel_offset_euler)
-	var target_local_basis := parent_basis.inverse() * offset_basis * rest_global_basis
+	var target_local_basis := parent_rest_basis.inverse() * offset_basis * rest_global_basis
 	skeleton.set_bone_pose_rotation(bone_idx, target_local_basis.orthonormalized().get_rotation_quaternion())
 
 func _index_expressions() -> void:
