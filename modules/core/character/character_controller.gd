@@ -2,6 +2,7 @@ extends Node3D
 class_name CharacterController
 
 @export var relay_client_path: NodePath
+@export var camera_path: NodePath
 @export var model_path: NodePath = NodePath("Model")
 
 @onready var _rig: VRMRig = $VRMRig
@@ -15,6 +16,10 @@ class_name CharacterController
 func _ready() -> void:
 	var model := get_node_or_null(model_path) as Node3D
 	_rig.setup(model)
+
+	var camera := get_node_or_null(camera_path) as OrbitCamera if not camera_path.is_empty() else null
+	if camera != null:
+		camera.fit_to_rig(_rig)
 
 	_expression_service.setup(_rig)
 	_motion_service.setup(_rig, _expression_service)

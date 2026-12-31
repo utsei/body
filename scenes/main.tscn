@@ -46,6 +46,7 @@ script = ExtResource("1_relay")
 [node name="CharacterController" type="Node3D" parent="."]
 script = ExtResource("2_char")
 relay_client_path = NodePath("../RelayClient")
+camera_path = NodePath("../Camera3D")
 
 [node name="VRMRig" type="Node" parent="CharacterController"]
 script = ExtResource("5_rig")

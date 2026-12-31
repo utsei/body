@@ -14,6 +14,8 @@ class_name OrbitCamera
 @export var pan_sensitivity: float = 0.002
 @export var zoom_step: float = 0.12
 
+@export var auto_fit_to_rig: bool = true
+
 var _target: Vector3
 var _distance: float
 var _yaw_deg: float
@@ -23,6 +25,64 @@ var _dragging_pan: bool = false
 
 func _ready() -> void:
 	reset_view()
+
+func fit_to_rig(rig: VRMRig) -> void:
+	if not auto_fit_to_rig or rig == null or rig.model_root == null:
+		return
+
+	var bounds := _compute_model_bounds(rig.model_root)
+	var has_bounds := bounds.size.y > 0.1
+	var min_y := bounds.position.y if has_bounds else 0.0
+	var max_y := bounds.end.y if has_bounds else 1.6
+	var height := maxf(max_y - min_y, 0.5)
+	var center_x := bounds.get_center().x if has_bounds else rig.model_root.global_position.x
+	var center_z := bounds.get_center().z if has_bounds else rig.model_root.global_position.z
+
+	var head_focus: Variant = _find_head_focus(rig.skeleton, height)
+	if head_focus != null:
+		closeup_target = head_focus
+	else:
+		closeup_target = Vector3(center_x, min_y + height * 0.88, center_z)
+
+	target = Vector3(center_x, min_y + height * 0.55, center_z)
+
+	var v_fov := maxf(deg_to_rad(fov), 0.1)
+	var ideal_distance := (height / 0.72) / (2.0 * tan(v_fov * 0.5))
+	min_distance = clampf(height * 0.28, 0.3, 0.6)
+	distance = clampf(ideal_distance, min_distance + 0.1, max_distance)
+	reset_view()
+
+func _find_head_focus(skeleton: Skeleton3D, height: float) -> Variant:
+	if skeleton == null:
+		return null
+	var skel_xf := skeleton.global_transform
+	var left_eye := skeleton.find_bone("LeftEye")
+	var right_eye := skeleton.find_bone("RightEye")
+	if left_eye >= 0 and right_eye >= 0:
+		var le := skel_xf * skeleton.get_bone_global_rest(left_eye).origin
+		var re := skel_xf * skeleton.get_bone_global_rest(right_eye).origin
+		return (le + re) * 0.5
+	var head := skeleton.find_bone("Head")
+	if head >= 0:
+		var hp := skel_xf * skeleton.get_bone_global_rest(head).origin
+		var eye_offset := clampf(height * 0.045, 0.04, 0.12)
+		return hp + Vector3(0.0, eye_offset, 0.0)
+	return null
+
+func _compute_model_bounds(root: Node3D) -> AABB:
+	var combined := AABB()
+	var initialized := false
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var aabb := mi.global_transform * mi.get_aabb()
+		if not initialized:
+			combined = aabb
+			initialized = true
+		else:
+			combined = combined.merge(aabb)
+	return combined
 
 func reset_view() -> void:
 	_target = target
