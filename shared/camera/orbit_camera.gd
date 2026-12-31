@@ -38,12 +38,8 @@ func fit_to_rig(rig: VRMRig) -> void:
 	var center_x := bounds.get_center().x if has_bounds else rig.model_root.global_position.x
 	var center_z := bounds.get_center().z if has_bounds else rig.model_root.global_position.z
 
-	var head_focus: Variant = _find_head_focus(rig.skeleton, height)
-	if head_focus != null:
-		closeup_target = head_focus
-	else:
-		closeup_target = Vector3(center_x, min_y + height * 0.88, center_z)
-
+	var fallback_head := Vector3(center_x, min_y + height * 0.88, center_z)
+	closeup_target = _find_head_focus(rig.skeleton, height, fallback_head)
 	target = Vector3(center_x, min_y + height * 0.55, center_z)
 
 	var v_fov := maxf(deg_to_rad(fov), 0.1)
@@ -52,9 +48,9 @@ func fit_to_rig(rig: VRMRig) -> void:
 	distance = clampf(ideal_distance, min_distance + 0.1, max_distance)
 	reset_view()
 
-func _find_head_focus(skeleton: Skeleton3D, height: float) -> Variant:
+func _find_head_focus(skeleton: Skeleton3D, height: float, fallback: Vector3) -> Vector3:
 	if skeleton == null:
-		return null
+		return fallback
 	var skel_xf := skeleton.global_transform
 	var left_eye := skeleton.find_bone("LeftEye")
 	var right_eye := skeleton.find_bone("RightEye")
@@ -67,7 +63,7 @@ func _find_head_focus(skeleton: Skeleton3D, height: float) -> Variant:
 		var hp := skel_xf * skeleton.get_bone_global_rest(head).origin
 		var eye_offset := clampf(height * 0.045, 0.04, 0.12)
 		return hp + Vector3(0.0, eye_offset, 0.0)
-	return null
+	return fallback
 
 func _compute_model_bounds(root: Node3D) -> AABB:
 	var combined := AABB()
