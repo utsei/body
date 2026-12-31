@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://shared/network/relay_client.gd" id="1_relay"]
 [ext_resource type="Script" path="res://modules/core/character/character_controller.gd" id="2_char"]
@@ -13,6 +13,9 @@
 [ext_resource type="Script" path="res://modules/core/look_at/look_at_service.gd" id="11_look_svc"]
 [ext_resource type="Script" path="res://modules/core/look_at/head_solver.gd" id="12_head"]
 [ext_resource type="Script" path="res://modules/core/speech/speech_service.gd" id="13_speech"]
+[ext_resource type="Script" path="res://modules/core/speech/lip_sync.gd" id="14_lipsync"]
+[ext_resource type="Script" path="res://modules/core/motion/idle_breathing.gd" id="15_idle"]
+[ext_resource type="Script" path="res://modules/core/motion/procedural_gesture.gd" id="16_gesture"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -59,6 +62,12 @@ script = ExtResource("9_blink")
 [node name="MotionService" type="Node" parent="CharacterController"]
 script = ExtResource("10_motion")
 
+[node name="IdleBreathing" type="Node" parent="CharacterController/MotionService"]
+script = ExtResource("15_idle")
+
+[node name="ProceduralGesture" type="Node" parent="CharacterController/MotionService"]
+script = ExtResource("16_gesture")
+
 [node name="LookAtService" type="Node" parent="CharacterController"]
 script = ExtResource("11_look_svc")
 
@@ -67,5 +76,8 @@ script = ExtResource("12_head")
 
 [node name="SpeechService" type="Node" parent="CharacterController"]
 script = ExtResource("13_speech")
+
+[node name="LipSync" type="Node" parent="CharacterController/SpeechService"]
+script = ExtResource("14_lipsync")
 
 [node name="Model" parent="CharacterController" instance=ExtResource("3_vrm")]

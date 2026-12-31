@@ -38,7 +38,8 @@ func dispatch(event: CommandEvent) -> void:
 			if _speech_service != null:
 				_speech_service.speak(
 					event.get_string("text", ""),
-					event.get_string("emotion", "")
+					event.get_string("emotion", ""),
+					event.get_float("intensity", 1.0)
 				)
 		_:
 			print("utsei/body: unhandled event '%s' -> %s" % [event.event_type, event.payload])

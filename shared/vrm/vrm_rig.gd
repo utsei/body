@@ -7,12 +7,15 @@ var animation_player: AnimationPlayer
 var head_bone_idx: int = -1
 var head_rest_rotation: Quaternion = Quaternion.IDENTITY
 
-# Maps expression_name -> Array[Dictionary] of {mesh, shape_idx, weight}
-var _expression_bindings: Dictionary = {}
+var _bone_indices: Dictionary = {} # String -> int
+var _bone_rest_rotations: Dictionary = {} # int -> Quaternion
+var _expression_bindings: Dictionary = {} # expression_name -> Array[Dictionary]
 
 func setup(root: Node3D) -> void:
 	model_root = root
 	_expression_bindings.clear()
+	_bone_indices.clear()
+	_bone_rest_rotations.clear()
 	skeleton = null
 	animation_player = null
 	head_bone_idx = -1
@@ -25,12 +28,36 @@ func setup(root: Node3D) -> void:
 	if skeleton == null:
 		skeleton = model_root.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skeleton != null:
-		head_bone_idx = skeleton.find_bone("Head")
+		for bn in [
+			"Spine", "Chest", "UpperChest", "Neck", "Head",
+			"LeftUpperArm", "LeftLowerArm", "RightUpperArm", "RightLowerArm"
+		]:
+			var idx := skeleton.find_bone(bn)
+			if idx >= 0:
+				_bone_indices[bn] = idx
+				_bone_rest_rotations[idx] = skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
+		head_bone_idx = get_bone_idx("Head")
 		if head_bone_idx >= 0:
-			head_rest_rotation = skeleton.get_bone_rest(head_bone_idx).basis.get_rotation_quaternion()
+			head_rest_rotation = get_bone_rest_rotation(head_bone_idx)
 
 	animation_player = model_root.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_index_expressions()
+
+func get_bone_idx(bone_name: String) -> int:
+	return int(_bone_indices.get(bone_name, -1))
+
+func get_bone_rest_rotation(bone_idx: int) -> Quaternion:
+	return _bone_rest_rotations.get(bone_idx, Quaternion.IDENTITY)
+
+func set_bone_skeleton_offset(bone_idx: int, skel_offset_euler: Vector3) -> void:
+	if skeleton == null or bone_idx < 0:
+		return
+	var parent_idx := skeleton.get_bone_parent(bone_idx)
+	var parent_basis := skeleton.get_bone_global_pose(parent_idx).basis if parent_idx >= 0 else Basis.IDENTITY
+	var rest_global_basis := skeleton.get_bone_global_rest(bone_idx).basis
+	var offset_basis := Basis.from_euler(skel_offset_euler)
+	var target_local_basis := parent_basis.inverse() * offset_basis * rest_global_basis
+	skeleton.set_bone_pose_rotation(bone_idx, target_local_basis.orthonormalized().get_rotation_quaternion())
 
 func _index_expressions() -> void:
 	if animation_player == null or model_root == null:
