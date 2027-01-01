@@ -17,6 +17,7 @@ func update(delta: float, active: bool, target_world: Vector3) -> void:
 	if _rig == null or _rig.skeleton == null or _rig.head_bone_idx < 0:
 		return
 	if _rig.head_pose_override:
+		_current_rotation = _rig.skeleton.get_bone_pose_rotation(_rig.head_bone_idx)
 		return
 
 	var goal_rot := _rig.head_rest_rotation
@@ -24,7 +25,7 @@ func update(delta: float, active: bool, target_world: Vector3) -> void:
 		goal_rot = _compute_target_rotation(target_world)
 
 	var speed := _config.damping_speed if _config != null else 6.0
-	var alpha := clampf(delta * speed, 0.0, 1.0)
+	var alpha := 1.0 - exp(-delta * speed)
 	_current_rotation = _current_rotation.slerp(goal_rot, alpha)
 	_rig.skeleton.set_bone_pose_rotation(_rig.head_bone_idx, _current_rotation)
 
@@ -47,6 +48,6 @@ func _compute_target_rotation(target_world: Vector3) -> Quaternion:
 	if parent_idx >= 0:
 		parent_basis = skel.get_bone_global_pose(parent_idx).basis
 	var head_global_rest := skel.get_bone_global_rest(_rig.head_bone_idx).basis
-	var world_offset := Basis.from_euler(Vector3(pitch, yaw, 0.0))
+	var world_offset := Basis.from_euler(Vector3(pitch, yaw, 0.0) + _rig.head_bias)
 	var target_local_basis := parent_basis.inverse() * world_offset * head_global_rest
 	return target_local_basis.orthonormalized().get_rotation_quaternion()

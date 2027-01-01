@@ -119,7 +119,7 @@ func sample(delta: float) -> Dictionary:
 				)
 				var fingers := Vector3(side * -0.15, -0.88, 0.45).normalized()
 				var palm := Vector3(side * -0.90, 0.10, -0.42).normalized()
-				_arm(bow_bones, side, local_wrist, fingers, palm)
+				solve_arm(bow_bones, side, local_wrist, fingers, palm)
 			return {
 				"weight": env,
 				"overrides": bow_bones,
@@ -139,22 +139,22 @@ func sample(delta: float) -> Dictionary:
 			var tilt := -5.0
 			match _active:
 				"wave":
-					_arm(bones, -1, Vector3(0.31 + 0.055 * sway, 0.16, 0.17), Vector3(0.48 * sin(phase - 0.45), 1, 0.08), Vector3.BACK)
+					solve_arm(bones, -1, Vector3(0.31 + 0.055 * sway, 0.16, 0.17), Vector3(0.48 * sin(phase - 0.45), 1, 0.08), Vector3.BACK)
 				"peace":
 					preset = "peace"
-					_arm(bones, -1, Vector3(0.17, 0.09 + 0.01 * sway, 0.18), Vector3(-0.26, 1, 0.1), Vector3.BACK)
+					solve_arm(bones, -1, Vector3(0.17, 0.09 + 0.01 * sway, 0.18), Vector3(-0.26, 1, 0.1), Vector3.BACK)
 				"thumbs_up":
 					preset = "thumbs_up"
-					_arm(bones, -1, Vector3(0.14, -0.04 + 0.015 * sway, 0.35), Vector3.BACK, Vector3.RIGHT)
+					solve_arm(bones, -1, Vector3(0.14, -0.04 + 0.015 * sway, 0.35), Vector3.BACK, Vector3.RIGHT)
 				"point":
 					preset = "point"
-					_arm(bones, -1, Vector3(0.09, -0.035, 0.43), Vector3(0.05, 0.03, 1), Vector3.DOWN)
+					solve_arm(bones, -1, Vector3(0.09, -0.035, 0.43), Vector3(0.05, 0.03, 1), Vector3.DOWN)
 				"think":
 					preset = "relaxed"
 					tilt = 9.0
-					_arm(bones, -1, Vector3(0.07, 0.005, 0.14), Vector3(0.4, 1, -0.25), Vector3.FORWARD)
+					solve_arm(bones, -1, Vector3(0.07, 0.005, 0.14), Vector3(0.4, 1, -0.25), Vector3.FORWARD)
 				"raise_hand":
-					_arm(bones, -1, Vector3(0.22, 0.40, 0.08), Vector3(0.08, 1, 0.08), Vector3.BACK)
+					solve_arm(bones, -1, Vector3(0.22, 0.40, 0.08), Vector3(0.08, 1, 0.08), Vector3.BACK)
 			return {
 				"weight": env, "overrides": bones, "right_hand": preset,
 				"additive": {
@@ -172,30 +172,32 @@ func sample(delta: float) -> Dictionary:
 				var inward: Vector3 = Vector3.LEFT * side
 				match _active:
 					"clap":
+						# Keep idle shoulder drift from moving the palms through each other.
+						bones["LeftShoulder" if side > 0 else "RightShoulder"] = Vector3.ZERO
 						# Briefly hold contact, then release from the wrists.
 						var spread := smoothstep(-0.65, 1.0, cos((t - 0.38) * TAU * 2.5))
 						preset = "clap"
 						lean = 2.0 + 1.5 * (1.0 - spread)
-						_arm(bones, side, Vector3(0.014 + 0.101 * spread, -0.085 + 0.012 * spread, 0.31), Vector3(side * (0.20 * spread - 0.08), 1, 0.48), inward)
+						solve_arm(bones, side, Vector3(0.014 + 0.101 * spread, -0.085 + 0.012 * spread, 0.31), Vector3(side * (0.20 * spread - 0.08), 1, 0.48), inward)
 					"shrug":
 						var lift_bob := 0.015 * sin(t * TAU * 0.9)
-						_arm(bones, side, Vector3(0.32, -0.15 + lift_bob, 0.21), Vector3(side * 0.68, 0.22, 0.70).normalized(), Vector3(-side * 0.15, 0.95, 0.28).normalized())
+						solve_arm(bones, side, Vector3(0.32, -0.15 + lift_bob, 0.21), Vector3(side * 0.68, 0.22, 0.70).normalized(), Vector3(-side * 0.15, 0.95, 0.28).normalized())
 						bones["LeftShoulder" if side > 0 else "RightShoulder"] = Vector3(0, 0, side * 0.28)
 						lean = -2.0
 					"cheer":
 						preset = "fist"
-						_arm(bones, side, Vector3(0.29, 0.32 + 0.042 * beat, 0.08), Vector3(side * 0.18, 1, 0), Vector3.BACK)
+						solve_arm(bones, side, Vector3(0.29, 0.32 + 0.042 * beat, 0.08), Vector3(side * 0.18, 1, 0), Vector3.BACK)
 						lean = -5.0
 					"hips":
 						preset = "relaxed"
-						_arm(bones, side, Vector3(0.15, -0.28, 0.055), Vector3(-0.4 * side, -1, 0.2), inward)
+						solve_arm(bones, side, Vector3(0.15, -0.28, 0.055), Vector3(-0.4 * side, -1, 0.2), inward)
 					"cross_arms":
 						preset = "relaxed"
-						_arm(bones, side, Vector3(-0.105, -0.13 + side * 0.045, 0.17), inward, Vector3.FORWARD)
+						solve_arm(bones, side, Vector3(-0.105, -0.13 + side * 0.045, 0.17), inward, Vector3.FORWARD)
 					"hug":
 						preset = "relaxed" if wrap > 0.55 else "open"
 						lean = 8.0 * wrap
-						_arm(bones, side, Vector3(0.405 - 0.325 * wrap, -0.08 + side * 0.06 * wrap, 0.26 + 0.06 * wrap), inward * wrap + Vector3.BACK * (1.0 - wrap), inward + Vector3.FORWARD * wrap)
+						solve_arm(bones, side, Vector3(0.405 - 0.325 * wrap, -0.08 + side * 0.06 * wrap, 0.26 + 0.06 * wrap), inward * wrap + Vector3.BACK * (1.0 - wrap), inward + Vector3.FORWARD * wrap)
 			return {
 				"weight": env, "overrides": bones, "left_hand": preset, "right_hand": preset,
 				"additive": {
@@ -244,7 +246,7 @@ func sample(delta: float) -> Dictionary:
 				var wrist := crouch_wrist.lerp(tuck_wrist, arm_tuck).lerp(land_wrist, arm_land)
 				var fingers := Vector3(-side * 0.25 * arm_tuck, lerpf(-0.35, 0.25, arm_tuck), 0.92).normalized()
 				var palm := Vector3(-side * 0.85, 0.35, 0.25).normalized()
-				_arm(flip_bones, side, wrist, fingers, palm)
+				solve_arm(flip_bones, side, wrist, fingers, palm)
 			return {
 				"weight": smoothstep(0.0, 0.12, p) * smoothstep(1.0, 0.88, p),
 				"left_hand": "fist" if arm_land < 0.35 else "open",
@@ -289,7 +291,7 @@ func sample(delta: float) -> Dictionary:
 				var wrist := crouch_wrist.lerp(air_wrist, arm_air).lerp(land_wrist, arm_land)
 				var fingers := Vector3(side * 0.18 * arm_air, lerpf(-0.25, 0.90, arm_air), lerpf(0.95, 0.38, arm_air)).normalized()
 				var palm := Vector3(-side * 0.78, lerpf(0.15, 0.30, arm_air), 0.52).normalized()
-				_arm(jump_bones, side, wrist, fingers, palm)
+				solve_arm(jump_bones, side, wrist, fingers, palm)
 			return {
 				"weight": smoothstep(0.0, 0.12, p) * smoothstep(1.0, 0.88, p),
 				"left_hand": "open",
@@ -307,7 +309,7 @@ func sample(delta: float) -> Dictionary:
 				var wrist := Vector3(0.32 - 0.11 * turn, -0.17 + 0.06 * turn, 0.20 + 0.07 * turn)
 				var fingers := Vector3(side * (0.28 - 0.20 * turn), 0.38, 0.88).normalized()
 				var palm := Vector3(-side * 0.65, 0.45, 0.60).normalized()
-				_arm(spin_bones, side, wrist, fingers, palm)
+				solve_arm(spin_bones, side, wrist, fingers, palm)
 			return {
 				"weight": env,
 				"left_hand": "open",
@@ -320,76 +322,6 @@ func sample(delta: float) -> Dictionary:
 				"root_rotation": Vector3(0.0, rot_y, 0.0),
 			}
 	return {}
-
-var _speak_time: float = 0.0
-var _speak_blend: float = 0.0
-
-func sample_speaking(delta: float, level: float, active: bool) -> Dictionary:
-	var target := 1.0 if active else 0.0
-	_speak_blend = lerpf(_speak_blend, target, clampf(delta * (4.5 if active else 3.2), 0.0, 1.0))
-	if _speak_blend < 0.005:
-		_speak_blend = 0.0
-		return {}
-	_speak_time += delta * (0.95 + level * 0.55)
-	var t := _speak_time
-	var amp := 0.25 + level * 0.75
-	var bones := {}
-	# Relaxed conversational forearms with dominant right lead and softer left support.
-	for side in [-1, 1]:
-		var lead: bool = side < 0
-		var freq := 1.85 if lead else 1.48
-		var phase := t * freq + (0.4 if lead else 2.3)
-		var base_y := -0.265 if lead else -0.295
-		var emphasis := level * (0.030 if lead else 0.015)
-		var lift := (0.026 if lead else 0.016) * (sin(phase) + 0.35 * sin(t * 0.79 + side)) * amp
-		var spread := (0.020 if lead else 0.013) * cos(phase * 0.73) * amp
-		var forward := (0.245 if lead else 0.225) + (0.032 if lead else 0.020) * sin(phase * 0.87) * amp
-		var wrist := Vector3((0.23 if lead else 0.21) + spread, base_y + emphasis + lift, forward)
-		var fingers := Vector3(
-			side * (-0.18 + 0.14 * cos(phase * 0.77) * amp),
-			(0.24 if lead else 0.14) + (0.16 if lead else 0.10) * sin(phase) * amp,
-			0.95
-		).normalized()
-		var palm := Vector3(side * -0.78, (0.50 if lead else 0.36) + 0.12 * sin(phase * 0.65) * amp, 0.22).normalized()
-		_arm(bones, side, wrist, fingers, palm)
-	var hip_pitch := deg_to_rad(0.9 * sin(t * 1.18 + 0.2) * amp * _speak_blend)
-	var hip_yaw := deg_to_rad(2.2 * sin(t * 0.72 + 0.5) * amp * _speak_blend)
-	var hip_roll := deg_to_rad(1.4 * sin(t * 0.94) * amp * _speak_blend)
-	var shoulder_bob := deg_to_rad(1.6 * sin(t * 1.45 - 0.3) * amp * _speak_blend)
-	return {
-		"weight": _speak_blend,
-		"overrides": bones,
-		"left_hand": "relaxed",
-		"right_hand": "relaxed",
-		"additive": {
-			"Hips": Vector3(hip_pitch, hip_yaw, hip_roll),
-			"LeftUpperLeg": Vector3(-hip_pitch * 0.45, -hip_yaw * 0.55, -hip_roll * 0.55),
-			"RightUpperLeg": Vector3(-hip_pitch * 0.45, -hip_yaw * 0.55, -hip_roll * 0.55),
-			"Spine": Vector3(
-				deg_to_rad(1.4 * sin(t * 1.33 - 0.25) * amp * _speak_blend),
-				deg_to_rad(-1.3 * sin(t * 0.76 + 0.2) * amp * _speak_blend),
-				deg_to_rad(-1.1 * sin(t * 0.94 - 0.4) * amp * _speak_blend)
-			),
-			"Chest": Vector3(
-				deg_to_rad(2.4 * sin(t * 1.27) * amp * _speak_blend),
-				deg_to_rad(3.6 * sin(t * 0.83) * amp * _speak_blend),
-				deg_to_rad(1.6 * sin(t * 1.01 + 0.6) * amp * _speak_blend)
-			),
-			"Neck": Vector3(
-				deg_to_rad(3.2 * sin(t * 1.93) * amp * _speak_blend),
-				deg_to_rad(-2.2 * sin(t * 0.79) * amp * _speak_blend),
-				deg_to_rad(3.4 * sin(t * 1.07) * amp * _speak_blend)
-			),
-			"LeftShoulder": Vector3(0.0, 0.0, shoulder_bob),
-			"RightShoulder": Vector3(0.0, 0.0, -shoulder_bob * 1.25),
-		},
-		"root_offset": Vector3(
-			0.022 * sin(t * 0.94) * amp * _speak_blend,
-			0.0,
-			0.009 * sin(t * 0.68 + 0.4) * amp * _speak_blend
-		),
-		"plant_feet": true,
-	}
 
 func _envelope(t: float, total: float) -> float:
 	if total <= 0.0:
@@ -416,7 +348,7 @@ func setup(rig: VRMRig) -> void:
 			_arms[prefix] = Vector3(absf(points[0].x), points[0].distance_to(points[1]), points[1].distance_to(points[2]))
 
 # Wrist coordinates are measured from the shoulder midpoint, mirrored per side.
-func _arm(bones: Dictionary, side: int, wrist: Vector3, fingers: Vector3, palm: Vector3) -> void:
+func solve_arm(bones: Dictionary, side: int, wrist: Vector3, fingers: Vector3, palm: Vector3) -> void:
 	var prefix := "Left" if side > 0 else "Right"
 	var lengths: Vector3 = _arms.get(prefix, Vector3(0.109, 0.22, 0.215))
 	var reach := lengths.y + lengths.z

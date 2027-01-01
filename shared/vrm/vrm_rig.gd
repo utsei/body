@@ -6,6 +6,7 @@ var skeleton: Skeleton3D
 var animation_player: AnimationPlayer
 var head_bone_idx: int = -1
 var head_rest_rotation: Quaternion = Quaternion.IDENTITY
+var head_bias := Vector3.ZERO
 var head_pose_override: bool = false
 
 var _bone_indices: Dictionary = {} # String -> int

@@ -18,6 +18,20 @@ look_at     { "x": 0.0, "y": 1.6, "z": 1.0 }
 speak       { "text": "Hello!", "emotion": "happy" }
 ```
 
+## Generated movement
+
+Send `motion` with `{"name":"dance","duration":8}` or `{"name":"cry","duration":4}`.
+These durations are the defaults. Body generates fresh goals for each beat,
+using the model's arm lengths and the supporting foot to place the body.
+Dance also accepts `joget`, `nari`, and `menari`. Cry accepts `nangis` and
+`menangis`. A `sad` expression produces a softer response scaled by intensity.
+
+For conversation, send `speak` without motion or keyframes. The speech level
+and syllable onsets drive the gestures. Explicit poses, motions and animation
+keyframes take priority. Use keyframes for a specific sequence of moves.
+Body generates motion locally from procedural rules. It does not interpret
+free-form choreography descriptions or detect a music beat.
+
 Run `make run` in the Core repo first, then `make run` here to start Body
 and connect to the local relay. Use `make editor` to open the Godot project
 and `make test` to run the headless animation checks.

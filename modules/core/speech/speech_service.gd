@@ -251,7 +251,9 @@ func _play_next_segment() -> void:
 	if _expression_service != null:
 		if not seg_emotion.is_empty():
 			_expression_service.set_expression(seg_emotion, _fallback_intensity)
-		elif _fallback_emotion.is_empty():
+		elif not _fallback_emotion.is_empty():
+			_expression_service.set_expression(_fallback_emotion, _fallback_intensity)
+		else:
 			_expression_service.set_expression("neutral", 0.0)
 	_apply_audio_prosody(pitch_semitones, volume_db)
 	_player.stream = audio

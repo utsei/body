@@ -6,6 +6,9 @@ class_name MotionService
 var _rig: VRMRig
 var _expression_service: ExpressionService
 var _idle_breathing: IdleBreathing
+var _generator := preload("res://modules/core/motion/movement_generator.gd").new()
+var _generated := ""
+var _follow := {}
 var _gesture: ProceduralGesture
 var _hand_pose: HandPose
 var _keyframe_player: KeyframePlayer
@@ -50,6 +53,9 @@ func setup(rig: VRMRig, expression_service: ExpressionService = null) -> void:
 		_leg_physics.name = "LegPhysics"
 		add_child(_leg_physics)
 	_leg_physics.reset()
+	_generator.reset()
+	_generated = ""
+	_rig.head_bias = Vector3.ZERO
 	_managed_bones.clear()
 	_managed_bones.append_array(BODY_BONES)
 	if _hand_pose != null:
@@ -57,6 +63,7 @@ func setup(rig: VRMRig, expression_service: ExpressionService = null) -> void:
 	_remaining_duration = 0.0
 	_active_motion = "idle"
 	_current_offsets.clear()
+	_follow.clear()
 	_current_root_offset = Vector3.ZERO
 	_current_root_rot = Vector3.ZERO
 	_custom_pose_bones.clear()
@@ -94,12 +101,24 @@ func play_motion(motion_name: String, duration: float = 0.0) -> void:
 	clear_pose()
 	if _keyframe_player != null:
 		_keyframe_player.stop()
+	_end_generated()
+	if _gesture != null:
+		_gesture.stop()
+	match motion_name.strip_edges().to_lower():
+		"dance", "dancing", "nari", "menari", "joget":
+			_generated = "dance"
+		"cry", "crying", "nangis", "menangis":
+			_generated = "cry"
+	if not _generated.is_empty():
+		_active_motion = _generated
+		_remaining_duration = duration if duration > 0 else (8.0 if _generated == "dance" else 4.0)
+		if _generated == "cry" and _expression_service != null:
+			_expression_service.set_expression("sad", 1.0, _remaining_duration)
+		return
 	_active_motion = motion_name
 	_remaining_duration = maxf(duration, 0.0)
 	if _rig != null and _rig.has_animation(motion_name):
 		_rig.animation_player.play(motion_name)
-		if _gesture != null:
-			_gesture.stop()
 		return
 	if _gesture != null:
 		_gesture.play(motion_name, duration)
@@ -109,6 +128,7 @@ func play_animation(keyframes: Array, loop: bool = false, anim_name: String = "c
 	clear_pose()
 	if _gesture != null:
 		_gesture.stop()
+	_end_generated()
 	_active_motion = anim_name
 	_remaining_duration = 0.0
 	if _keyframe_player != null:
@@ -128,6 +148,8 @@ func set_pose(
 		_gesture.stop()
 	if _keyframe_player != null:
 		_keyframe_player.stop()
+	_end_generated()
+	_remaining_duration = 0.0
 	_active_motion = "custom_pose"
 	_custom_pose_bones.clear()
 	for bone_name in bones_deg.keys():
@@ -167,11 +189,20 @@ func clear_pose() -> void:
 		_rig.head_pose_override = false
 
 func is_busy() -> bool:
+	if _speaking or (_expression_service != null and _expression_service.sadness() > 0):
+		return true
 	return _custom_pose_timer > 0.0 or _remaining_duration > 0.0 or (
 		_keyframe_player != null and _keyframe_player.is_active()
 	) or (_gesture != null and _gesture.get_active() != "idle")
 
+func _end_generated() -> void:
+	if _generated == "cry" and _expression_service != null and _expression_service.sadness() > 0:
+		_expression_service.clear_expression()
+	_generated = ""
+	_generator.reset()
+
 func stop_motion() -> void:
+	_end_generated()
 	_active_motion = "idle"
 	_remaining_duration = 0.0
 	clear_pose()
@@ -203,7 +234,18 @@ func _process(delta: float) -> void:
 	elif _gesture != null:
 		motion_data = _gesture.sample(delta)
 		if motion_data.is_empty() and _custom_pose_timer < 0.0:
-			motion_data = _gesture.sample_speaking(delta, _speech_level, _speaking)
+			var mode := _generated
+			var strength := 1.0
+			var sadness := _expression_service.sadness() if _expression_service != null else 0.0
+			if mode.is_empty() and sadness > 0:
+				mode = "cry"
+				strength = sadness
+			elif mode.is_empty() and _speaking:
+				mode = "talk"
+			if not _generated.is_empty():
+				strength *= smoothstep(0.0, 0.38, _remaining_duration)
+			motion_data = _generator.sample(_gesture, delta, mode, _speech_level, strength)
+	_rig.head_bias = motion_data.get("head_bias", Vector3.ZERO)
 
 	var expr_trigger := str(motion_data.get("expression", ""))
 	if not expr_trigger.is_empty() and _expression_service != null:
@@ -214,7 +256,7 @@ func _process(delta: float) -> void:
 	var target_root_rot: Vector3 = _custom_root_rot if _custom_pose_timer >= 0.0 else motion_data.get("root_rotation", Vector3.ZERO)
 	var should_plant: bool = use_idle_root or (_custom_plant_feet if _custom_pose_timer >= 0.0 else bool(motion_data.get("plant_feet", false)))
 
-	var phys_dt := clampf(delta, 0.0, 1.0 / 30.0)
+	var phys_dt := clampf(delta, 0.0, 0.1)
 	var phys_offsets := _leg_physics.sample_offsets(phys_dt, target_root_offset.y) if _leg_physics != null else {}
 
 	var gesture_weight: float = float(motion_data.get("weight", 1.0))
@@ -224,7 +266,10 @@ func _process(delta: float) -> void:
 	var right_hand_preset := _custom_right_hand if not _custom_right_hand.is_empty() else str(motion_data.get("right_hand", "relaxed"))
 	var hand_offsets := _hand_pose.sample(delta, left_hand_preset, right_hand_preset) if _hand_pose != null else {}
 	var alpha := 1.0 - exp(-delta * blend_speed)
-	var tracking := 1.0 - exp(-delta * 45.0)
+	var generated := motion_data.has("anchor_feet")
+	var tracking := 1.0 - exp(-delta * (30.0 if generated else 45.0))
+	if not generated:
+		_follow.clear()
 
 	for bone_name in _managed_bones:
 		var bone_idx := _rig.get_bone_idx(bone_name)
@@ -247,7 +292,14 @@ func _process(delta: float) -> void:
 			next_euler = _leg_physics.step_joint(bone_name, target_euler, phys_dt, overrides.has(bone_name))
 		else:
 			var speed := tracking if overrides.has(bone_name) else alpha
-			next_euler = Basis.from_euler(prev_euler).slerp(Basis.from_euler(target_euler), speed).get_euler()
+			var goal := Basis.from_euler(target_euler)
+			if generated and overrides.has(bone_name):
+				# Two damped stages preserve momentum when a wrist changes direction.
+				var prior: Basis = _follow.get(bone_name, Basis.from_euler(prev_euler))
+				var response := 19.0 if bone_name.ends_with("Hand") else 28.0
+				goal = prior.slerp(goal, 1.0 - exp(-delta * response))
+				_follow[bone_name] = goal
+			next_euler = Basis.from_euler(prev_euler).slerp(goal, speed).get_euler()
 		_current_offsets[bone_name] = next_euler
 		_rig.set_bone_skeleton_offset(bone_idx, next_euler)
 
@@ -262,7 +314,7 @@ func _process(delta: float) -> void:
 		_rig.set_bone_skeleton_offset(_rig.head_bone_idx, next_head)
 
 	# Use gentler root damping for idle/speech sway, snappier tracking for athletic jumps/flips.
-	var root_speed := 10.0 if (use_idle_root or (_speaking and _gesture != null and _gesture.get_active() == "idle" and not animated)) else 45.0
+	var root_speed := 10.0 if (use_idle_root or generated) else 45.0
 	var root_alpha := 1.0 - exp(-delta * root_speed)
 	_current_root_offset = _current_root_offset.lerp(target_root_offset, root_alpha)
 	_current_root_rot = Vector3(
@@ -288,12 +340,21 @@ func _process(delta: float) -> void:
 		var include_toes := has_toe_override or (should_plant and (animated or _custom_pose_timer >= 0.0))
 		var check_bones := ["LeftFoot", "RightFoot", "LeftToes", "RightToes"] if include_toes else ["LeftFoot", "RightFoot"]
 		var correction := -INF
+		var anchors: Array[Vector3] = []
 		for foot in check_bones:
 			var idx := _rig.get_bone_idx(foot)
 			if idx >= 0:
 				var rest := _rig.skeleton.get_bone_global_rest(idx).origin
 				var posed := _rig.skeleton.get_bone_global_pose(idx).origin
 				correction = maxf(correction, rest.y - posed.y)
+				if generated and foot.ends_with("Foot"):
+					anchors.append(rest - posed)
+		if anchors.size() == 2:
+			# Follow the actual spring-delayed contact, including double support.
+			var right_weight := smoothstep(-0.009, 0.009, anchors[1].y - anchors[0].y)
+			var anchor := anchors[0].lerp(anchors[1], right_weight)
+			_current_root_offset.x = lerpf(_current_root_offset.x, anchor.x, gesture_weight)
+			_current_root_offset.z = lerpf(_current_root_offset.z, anchor.z, gesture_weight)
 		if is_finite(correction):
 			_current_root_offset.y = correction if (should_plant or not has_leg_override) else maxf(_current_root_offset.y, correction)
 	_rig.set_root_motion(_current_root_offset, _current_root_rot)

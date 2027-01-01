@@ -30,6 +30,9 @@ func setup(rig: VRMRig) -> void:
 	_hold_locked = false
 	_speaking = false
 
+func sadness() -> float:
+	return _active_intensity if _active_expression == "sad" else 0.0
+
 func set_expression(expression_name: String, intensity: float = 1.0, hold_duration: float = -1.0) -> void:
 	print("utsei/body: expression=%s intensity=%.2f" % [expression_name, intensity])
 	if _blender == null:
@@ -37,6 +40,8 @@ func set_expression(expression_name: String, intensity: float = 1.0, hold_durati
 	if intensity <= 0.0 or expression_name == "neutral":
 		clear_expression()
 		return
+	if expression_name in ["cry", "crying", "nangis", "menangis"]:
+		expression_name = "sad"
 	var cap := 1.0
 	if config != null and config.expression_intensity_caps.has(expression_name):
 		cap = float(config.expression_intensity_caps[expression_name])

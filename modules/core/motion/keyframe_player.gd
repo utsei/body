@@ -50,9 +50,36 @@ func play(raw_keyframes: Array, loop: bool = false, plant_feet: bool = false) ->
 	if _keyframes.size() < 2 or _keyframes[-1]["time"] <= 0.0:
 		_active = false
 		return false
+	_compute_tangents()
 	_total_duration = maxf(float(_keyframes[-1]["time"]), 0.05)
 	_active = true
 	return true
+
+# Monotone cubic Hermite interpolation keeps motion flowing through a
+# waypoint while preserving holds and stopping at changes of direction.
+func _tangent(a: Vector3, b: Vector3, c: Vector3, before: float, after: float) -> Vector3:
+	if before <= 0.0001 or after <= 0.0001:
+		return Vector3.ZERO
+	var incoming := (b - a) / before
+	var outgoing := (c - b) / after
+	var velocity := Vector3.ZERO
+	for axis in 3:
+		if incoming[axis] * outgoing[axis] > 0:
+			velocity[axis] = 2 * incoming[axis] * outgoing[axis] / (incoming[axis] + outgoing[axis])
+	return velocity
+
+func _compute_tangents() -> void:
+	for i in _keyframes.size():
+		var a := _keyframes[maxi(0, i - 1)]
+		var b := _keyframes[i]
+		var c := _keyframes[mini(i + 1, _keyframes.size() - 1)]
+		var before := float(b.time) - float(a.time)
+		var after := float(c.time) - float(b.time)
+		b.velocity = _tangent(a.position, b.position, c.position, before, after)
+		b.spin = _tangent(a.rotation, b.rotation, c.rotation, before, after)
+		b.joints = {}
+		for bone in b.bones:
+			b.joints[bone] = _tangent(a.bones.get(bone, Vector3.ZERO), b.bones[bone], c.bones[bone], before, after)
 
 func stop() -> void:
 	_active = false
@@ -87,20 +114,23 @@ func sample(delta: float) -> Dictionary:
 	var raw_u := clampf((_elapsed - float(kf_a["time"])) / span, 0.0, 1.0) if span > 0.0001 else 0.0
 	var u := smoothstep(0.0, 1.0, raw_u)
 
+	var tangent_a := span * raw_u * (1.0 - raw_u) ** 2
+	var tangent_b := span * (raw_u - 1.0) * raw_u ** 2
 	var bones_out := {}
 	var bones_a: Dictionary = kf_a["bones"]
 	var bones_b: Dictionary = kf_b["bones"]
 	for bn in bones_b:
 		var va: Vector3 = bones_a.get(bn, Vector3.ZERO)
 		var vb: Vector3 = bones_b.get(bn, va)
-		bones_out[bn] = va.lerp(vb, u)
+		var start: Vector3 = kf_a.joints.get(bn, Vector3.ZERO)
+		bones_out[bn] = va.lerp(vb, u) + start * tangent_a + kf_b.joints[bn] * tangent_b
 
 	var out := {
 		"weight": 1.0,
 		"overrides": bones_out,
 		"additive": {},
-		"root_offset": (kf_a["position"] as Vector3).lerp(kf_b["position"] as Vector3, u),
-		"root_rotation": (kf_a["rotation"] as Vector3).lerp(kf_b["rotation"] as Vector3, u),
+		"root_offset": (kf_a["position"] as Vector3).lerp(kf_b["position"] as Vector3, u) + kf_a.velocity * tangent_a + kf_b.velocity * tangent_b,
+		"root_rotation": (kf_a["rotation"] as Vector3).lerp(kf_b["rotation"] as Vector3, u) + kf_a.spin * tangent_a + kf_b.spin * tangent_b,
 		"plant_feet": _plant_feet,
 		"left_hand": str(kf_b["left_hand"]) if u > 0.5 and not str(kf_b["left_hand"]).is_empty() else str(kf_a["left_hand"]),
 		"right_hand": str(kf_b["right_hand"]) if u > 0.5 and not str(kf_b["right_hand"]).is_empty() else str(kf_a["right_hand"]),

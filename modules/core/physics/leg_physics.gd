@@ -80,7 +80,8 @@ func step_joint(bone_name: String, target_euler: Vector3, dt: float, is_override
 
 	var pos: Vector3 = _joint_pos[bone_name]
 	var vel: Vector3 = _joint_vel[bone_name]
-	var substeps := 4 if is_override else 2
+	var initial_error := pos.distance_to(target_euler)
+	var substeps := maxi(1, ceili(dt * 240.0))
 	var h := dt / float(substeps)
 	for _i in range(substeps):
 		var accel := (target_euler - pos) * k - vel * c
@@ -88,9 +89,9 @@ func step_joint(bone_name: String, target_euler: Vector3, dt: float, is_override
 		pos += vel * h
 
 	# Clamp excessive overshoot on extreme flips/snaps so limbs remain clean.
-	var max_ov := deg_to_rad(max_joint_overshoot_deg)
+	var max_ov := maxf(initial_error, deg_to_rad(max_joint_overshoot_deg))
 	var diff := pos - target_euler
-	if diff.length() > max_ov:
+	if diff.dot(vel) > 0.0 and diff.length() > max_ov:
 		pos = target_euler + diff.normalized() * max_ov
 		vel *= 0.5
 
@@ -105,7 +106,7 @@ func step_joint(bone_name: String, target_euler: Vector3, dt: float, is_override
 	return pos
 
 func sample_offsets(delta: float, root_offset_y: float) -> Dictionary:
-	var dt := clampf(delta, 0.0, 1.0 / 30.0)
+	var dt := clampf(delta, 0.0, 0.1)
 	if dt <= 0.0:
 		return {}
 
@@ -120,7 +121,7 @@ func sample_offsets(delta: float, root_offset_y: float) -> Dictionary:
 		clampf(-_drag_vel_local.x * drag_velocity_gain, -max_tilt, max_tilt),
 		clampf(_drag_vel_local.z * drag_velocity_gain, -max_tilt, max_tilt)
 	)
-	var substeps := 2
+	var substeps := maxi(1, ceili(dt * 120.0))
 	var h := dt / float(substeps)
 	for _i in range(substeps):
 		var acc := (target_drag - _drag_offset) * drag_stiffness - _drag_offset_vel * drag_damping

@@ -25,3 +25,4 @@ build: import ## Export a release using PRESET and EXPORT_PATH
 test: import ## Run headless animation checks
 	$(GODOT) --headless --path . --script res://tests/clap.gd
 	$(GODOT) --headless --path . --script res://tests/landing.gd
+	$(GODOT) --headless --path . --script res://tests/generated_motion.gd
