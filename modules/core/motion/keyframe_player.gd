@@ -27,6 +27,7 @@ func play(raw_keyframes: Array, loop: bool = false, plant_feet: bool = false) ->
 	var left_hand := "relaxed"
 	var right_hand := "relaxed"
 	var bones := {}
+	var feet := {}
 	for item in ordered:
 		var t := maxf(float(item.get("time", 0.0)), 0.0)
 		var raw_bones = item.get("bones", {})
@@ -34,6 +35,13 @@ func play(raw_keyframes: Array, loop: bool = false, plant_feet: bool = false) ->
 			for bn in raw_bones.keys():
 				var vec := _to_vec3(raw_bones[bn], Vector3.ZERO)
 				bones[str(bn)] = Vector3(deg_to_rad(vec.x), deg_to_rad(vec.y), deg_to_rad(vec.z))
+		var targets = item.get("feet", {})
+		if targets is Dictionary:
+			for side in ["left", "right"]:
+				if targets.has(side):
+					var offset := _to_vec3(targets[side], Vector3.ZERO)
+					if offset.is_finite():
+						feet[side] = offset
 		position_offset = _to_vec3(item.get("position"), position_offset)
 		root_rot_deg = _to_vec3(item.get("rotation"), root_rot_deg)
 		left_hand = str(item.get("left_hand", left_hand))
@@ -41,6 +49,7 @@ func play(raw_keyframes: Array, loop: bool = false, plant_feet: bool = false) ->
 		_keyframes.append({
 			"time": t,
 			"bones": bones.duplicate(),
+			"feet": feet.duplicate(),
 			"position": position_offset,
 			"rotation": Vector3(deg_to_rad(root_rot_deg.x), deg_to_rad(root_rot_deg.y), deg_to_rad(root_rot_deg.z)),
 			"left_hand": left_hand,
@@ -125,7 +134,13 @@ func sample(delta: float) -> Dictionary:
 		var start: Vector3 = kf_a.joints.get(bn, Vector3.ZERO)
 		bones_out[bn] = va.lerp(vb, u) + start * tangent_a + kf_b.joints[bn] * tangent_b
 
+	var feet_out := {}
+	for side in kf_b.feet:
+		var a: Vector3 = kf_a.feet.get(side, Vector3.ZERO)
+		feet_out[side] = a.lerp(kf_b.feet[side], u)
+
 	var out := {
+		"feet": feet_out,
 		"weight": 1.0,
 		"overrides": bones_out,
 		"additive": {},

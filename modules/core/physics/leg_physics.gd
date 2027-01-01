@@ -80,6 +80,14 @@ func step_joint(bone_name: String, target_euler: Vector3, dt: float, is_override
 
 	var pos: Vector3 = _joint_pos[bone_name]
 	var vel: Vector3 = _joint_vel[bone_name]
+	if bone_name.ends_with("UpperLeg"):
+		# YXZ Euler representations can jump by 180° around a high forward lift.
+		var alternate := Vector3(PI - target_euler.x, target_euler.y + PI, target_euler.z + PI)
+		for axis in 3:
+			target_euler[axis] = pos[axis] + wrapf(target_euler[axis] - pos[axis], -PI, PI)
+			alternate[axis] = pos[axis] + wrapf(alternate[axis] - pos[axis], -PI, PI)
+		if pos.distance_squared_to(alternate) < pos.distance_squared_to(target_euler):
+			target_euler = alternate
 	var initial_error := pos.distance_to(target_euler)
 	var substeps := maxi(1, ceili(dt * 240.0))
 	var h := dt / float(substeps)

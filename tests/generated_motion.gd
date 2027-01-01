@@ -41,6 +41,9 @@ func _init() -> void:
 		motion._generator._rng.seed = 281
 		for fps in [30, 60, 120]:
 			test_dance(motion, rig, fps)
+		for side in ["Left", "Right"]:
+			test_leg_lift(cc.get_node("CommandRouter"), motion, rig, side)
+			test_straight_lift(motion, rig, side)
 		motion.play_motion("cry", 2.0)
 		for i in 60:
 			motion._process(1.0 / 60)
@@ -103,3 +106,43 @@ func test_dance(motion: MotionService, rig: VRMRig, fps: int) -> void:
 	check(drift < 0.03, "Excessive foot sliding")
 	check(ground_error < 0.005, "Lost ground contact")
 	check(not motion.is_busy(), "Dance did not end")
+
+func test_leg_lift(router: CommandRouter, motion: MotionService, rig: VRMRig, side: String) -> void:
+	var skel := rig.skeleton
+	var foot := rig.get_bone_idx(side + "Foot")
+	var support := rig.get_bone_idx(("Right" if side == "Left" else "Left") + "Foot")
+	var rest := skel.get_bone_global_rest(foot).origin
+	var support_rest := skel.get_bone_global_rest(support).origin
+	var frames := [
+		{"time": 0.0, "feet": {side.to_lower(): [0, 0, 0]}},
+		{"time": 0.7, "feet": {side.to_lower(): [0, 0.43, 0.34]}},
+		{"time": 2.6},
+	]
+	if side == "Left":
+		router.dispatch(CommandEvent.from_raw("animation", {"name": "custom", "plant_feet": true, "keyframes": frames}))
+	else:
+		router._on_speech_actions_triggered({"motion": "high_right_leg_lift", "plant_feet": true, "keyframes": frames})
+	for frame in 80:
+		motion._process(1.0 / 60)
+	var offset := skel.get_bone_global_pose(foot).origin + motion._current_root_offset - rest
+	var planted := skel.get_bone_global_pose(support).origin + motion._current_root_offset - support_rest
+	print(side, " lift offset ", offset, " support ", planted)
+	check(offset.y > 0.35 and offset.z > absf(offset.x) and offset.z > 0.18, side + " lift should travel up and forward")
+	check(absf(planted.y) < 0.01, "Support foot left the floor")
+	motion.stop_motion()
+
+
+func test_straight_lift(motion: MotionService, rig: VRMRig, side: String) -> void:
+	var skel := rig.skeleton
+	var ankle := rig.get_bone_idx(side + "Foot")
+	var knee := rig.get_bone_idx(side + "LowerLeg")
+	var hip := rig.get_bone_idx(side + "UpperLeg")
+	motion.play_motion("high_straight_" + side.to_lower() + "_leg_lift", 3.0)
+	for frame in 99:
+		motion._process(1.0 / 60)
+	var thigh := skel.get_bone_global_pose(knee).origin - skel.get_bone_global_pose(hip).origin
+	var calf := skel.get_bone_global_pose(ankle).origin - skel.get_bone_global_pose(knee).origin
+	var reach := thigh + calf
+	check(thigh.angle_to(calf) < deg_to_rad(14), "Straight lift should extend the knee")
+	check(reach.y > 0.2 and reach.z > 0.28 and absf(reach.x) < 0.18, "Straight lift should point high and forward")
+	motion.stop_motion()

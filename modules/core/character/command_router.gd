@@ -56,12 +56,13 @@ func dispatch(event: CommandEvent) -> void:
 				)
 		"animation":
 			if _motion_service != null:
+				var name := event.get_string("name", "custom")
 				var raw_frames = event.payload.get("keyframes", [])
 				var frames: Array = raw_frames if raw_frames is Array else []
 				_motion_service.play_animation(
 					frames,
 					bool(event.payload.get("loop", false)),
-					event.get_string("name", "custom"),
+					name,
 					bool(event.payload.get("plant_feet", false))
 				)
 		"look_at":
@@ -92,6 +93,7 @@ func _on_speech_actions_triggered(actions: Dictionary) -> void:
 				float(raw_look.get("z", 1.0))
 			))
 	if _motion_service != null:
+		var motion := str(actions.get("motion", "custom"))
 		if actions.has("keyframes") and actions["keyframes"] is Array:
 			_motion_service.play_animation(
 				actions["keyframes"],

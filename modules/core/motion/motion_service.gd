@@ -10,6 +10,7 @@ var _generator := preload("res://modules/core/motion/movement_generator.gd").new
 const SpeechMotion := preload("res://modules/core/motion/speech_motion.gd")
 var _speech_motion := SpeechMotion.new()
 var _generated := ""
+var _lift_duration := 0.0
 var _follow := {}
 var _gesture: ProceduralGesture
 var _hand_pose: HandPose
@@ -115,9 +116,14 @@ func play_motion(motion_name: String, duration: float = 0.0) -> void:
 			_generated = "dance"
 		"cry", "crying":
 			_generated = "cry"
+		"leg_lift", "left_leg_lift", "right_leg_lift", "high_leg_lift", "high_left_leg_lift", "high_right_leg_lift", "straight_left_leg_lift", "straight_right_leg_lift", "high_straight_left_leg_lift", "high_straight_right_leg_lift", "straight_leg_lift", "high_straight_leg_lift":
+			_generated = motion_name.strip_edges().to_lower()
+			_lift_duration = clampf(duration, 1.2, 12.0) if duration > 0 else 2.6
 	if not _generated.is_empty():
 		_active_motion = _generated
 		_remaining_duration = duration if duration > 0 else (8.0 if _generated == "dance" else 4.0)
+		if _generated.ends_with("leg_lift"):
+			_remaining_duration = _lift_duration
 		if _generated == "cry" and _expression_service != null:
 			_expression_service.set_expression("sad", 1.0, _remaining_duration)
 		return
@@ -219,6 +225,85 @@ func stop_motion() -> void:
 	if _gesture != null:
 		_gesture.stop()
 
+func _sample_leg_lift() -> Dictionary:
+	var progress := 1.0 - _remaining_duration / _lift_duration
+	var alternating := _generated in ["leg_lift", "high_leg_lift", "straight_leg_lift", "high_straight_leg_lift"]
+	var left := _generated.contains("left") or (alternating and progress < 0.5)
+	var phase := fmod(progress * 2.0, 1.0) if alternating else progress
+	var lift := smoothstep(0.10, 0.48, phase) * (1.0 - smoothstep(0.60, 0.97, phase))
+	var support := smoothstep(0.0, 0.28, phase) * (1.0 - smoothstep(0.68, 1.0, phase))
+	var side := 1.0 if left else -1.0
+	var lead := "Left" if left else "Right"
+	var planted := "Right" if left else "Left"
+	var high := _generated.begins_with("high")
+	var hip_pitch := -deg_to_rad(12.0) * lift
+	var hip_roll := side * support * 0.09
+	var hips := Vector3(hip_pitch, 0, hip_roll)
+	var straight := _generated.contains("straight")
+	var thigh := -deg_to_rad((123.0 if high else 62.0) if straight else (115.0 if high else 68.0)) * lift
+	var knee := deg_to_rad(20.0 if straight else (104.0 if high else 77.0)) * lift
+	if straight:
+		knee *= 1.0 - 0.82 * smoothstep(0.5, 1.0, lift)
+	var brace := 0.12 * support
+	var bones := {
+		"Hips": hips,
+		lead + "UpperLeg": (Basis.from_euler(hips).inverse() * Basis.from_euler(Vector3(thigh, 0, side * lift * 0.035))).get_euler(),
+		lead + "LowerLeg": Vector3(knee, 0, 0),
+		lead + "Foot": Vector3(-0.15 * lift, 0, 0),
+		planted + "UpperLeg": (Basis.from_euler(hips).inverse() * Basis.from_euler(Vector3(-brace * 0.5, 0, 0))).get_euler(),
+		planted + "LowerLeg": Vector3(brace, 0, 0),
+		planted + "Foot": Vector3(-brace * 0.5, 0, 0),
+	}
+	for arm_side in [-1, 1]:
+		var wrist := Vector3(0.23 + 0.11 * support, -0.35 + 0.12 * lift, 0.14)
+		_gesture.solve_arm(bones, arm_side, wrist, Vector3(-arm_side * 0.15, -0.55, 0.8), Vector3(-arm_side, 0.3, 0))
+	return {
+		"overrides": bones,
+		"weight": support,
+		"additive": {"Chest": Vector3(0.18 * lift, 0, -hip_roll * 0.6)},
+		"anchor_feet": true,
+		"plant_feet": true,
+	}
+
+# Resolve an ankle target in character space after the pelvis pose is applied.
+func _solve_foot(side: String, offset: Vector3, overrides: Dictionary) -> void:
+	var skel := _rig.skeleton
+	var upper := _rig.get_bone_idx(side + "UpperLeg")
+	var lower := _rig.get_bone_idx(side + "LowerLeg")
+	var ankle := _rig.get_bone_idx(side + "Foot")
+	if mini(upper, mini(lower, ankle)) < 0:
+		return
+	var rest_hip := skel.get_bone_global_rest(upper).origin
+	var rest_knee := skel.get_bone_global_rest(lower).origin
+	var rest_ankle := skel.get_bone_global_rest(ankle).origin
+	var thigh := rest_knee - rest_hip
+	var shin := rest_ankle - rest_knee
+	var a := thigh.length()
+	var b := shin.length()
+	if minf(a, b) < 0.001:
+		return
+	var parent := skel.get_bone_parent(upper)
+	var parent_delta := Basis.IDENTITY
+	if parent >= 0:
+		parent_delta = (skel.get_bone_global_pose(parent).basis * skel.get_bone_global_rest(parent).basis.inverse()).orthonormalized()
+	var reach := parent_delta.inverse() * (rest_ankle + offset - skel.get_bone_global_pose(upper).origin)
+	var axis := reach.normalized() if reach.length_squared() > 0.000001 else Vector3.DOWN
+	var distance := clampf(reach.length(), absf(a - b) + 0.002, a + b - 0.0005)
+	# Rotate the knee plane with the ankle so crossing hip height does not flip it.
+	var pole := axis.cross(parent_delta.inverse() * Vector3.RIGHT)
+	if pole.length_squared() < 0.0025:
+		pole = (parent_delta.inverse() * Vector3.UP).slide(axis)
+	var along := (a * a - b * b + distance * distance) / (2.0 * distance)
+	var knee := axis * along + pole.normalized() * sqrt(maxf(0.0, a * a - along * along))
+	var calf := axis * distance - knee
+	var bend_axis := knee.cross(calf).normalized()
+	var up := -knee.normalized()
+	var rest_up := -thigh.normalized()
+	var rest_x := Vector3.RIGHT.slide(rest_up).normalized()
+	var upper_basis := Basis(bend_axis, up, bend_axis.cross(up)) * Basis(rest_x, rest_up, rest_x.cross(rest_up)).inverse()
+	overrides[side + "UpperLeg"] = upper_basis.get_euler()
+	overrides[side + "LowerLeg"] = Basis(Quaternion(shin.normalized(), upper_basis.inverse() * calf.normalized())).get_euler()
+
 func _process(delta: float) -> void:
 	if _custom_pose_timer >= 0.0:
 		_custom_pose_timer -= delta
@@ -241,7 +326,9 @@ func _process(delta: float) -> void:
 	elif _gesture != null:
 		motion_data = _gesture.sample(delta)
 		if motion_data.is_empty() and _custom_pose_timer < 0.0:
-			if not _generated.is_empty():
+			if _generated.ends_with("leg_lift"):
+				motion_data = _sample_leg_lift()
+			elif not _generated.is_empty():
 				var strength := smoothstep(0.0, 0.38, _remaining_duration)
 				motion_data = _generator.sample(_gesture, delta, _generated, _speech_level, strength)
 			else:
@@ -269,6 +356,7 @@ func _process(delta: float) -> void:
 
 	var gesture_weight: float = float(motion_data.get("weight", 1.0))
 	var overrides: Dictionary = motion_data.get("overrides", {})
+	var foot_targets: Dictionary = motion_data.get("feet", {})
 	var additive: Dictionary = motion_data.get("additive", {})
 	var left_hand_preset := _custom_left_hand if not _custom_left_hand.is_empty() else str(motion_data.get("left_hand", "relaxed"))
 	var right_hand_preset := _custom_right_hand if not _custom_right_hand.is_empty() else str(motion_data.get("right_hand", "relaxed"))
@@ -283,6 +371,10 @@ func _process(delta: float) -> void:
 		var bone_idx := _rig.get_bone_idx(bone_name)
 		if bone_idx < 0:
 			continue
+		if bone_name.ends_with("UpperLeg"):
+			var side := bone_name.trim_suffix("UpperLeg")
+			if foot_targets.has(side.to_lower()):
+				_solve_foot(side, foot_targets[side.to_lower()], overrides)
 		var target_euler: Vector3 = base_offsets.get(bone_name, hand_offsets.get(bone_name, Vector3.ZERO))
 		if _custom_pose_bones.has(bone_name):
 			target_euler = _custom_pose_bones[bone_name]

@@ -24,6 +24,24 @@ Send `motion` with `{"name":"dance","duration":8}` or `{"name":"cry","duration":
 These durations are the defaults. Body generates fresh goals for each beat,
 using the model's arm lengths and the supporting foot to place the body.
 Use English motion names regardless of the dialogue language. A `sad` expression produces a softer response scaled by intensity.
+Use `leg_lift` for alternating forward knee raises, or `left_leg_lift` and
+`right_leg_lift` for one leg. Add `high_` for a higher bent-knee raise.
+The motion keeps the supporting foot on the floor. Use
+`high_straight_right_leg_lift` (or the left variant) for a high forward lift
+with the knee nearly straight at the peak.
+
+For custom choreography, add `feet` to keyframes. Each target is an ankle
+offset from standing rest in meters, ordered left, up, then forward. Body
+solves the hip and knee angles for feet with targets. Other bones remain
+available for custom rotations. Omitted targets hold their previous values.
+
+```json
+{"name":"custom","plant_feet":true,"keyframes":[
+  {"time":0,"feet":{"right":[0,0,0]}},
+  {"time":0.8,"feet":{"right":[0,0.43,0.34]}},
+  {"time":1.8,"feet":{"right":[0,0,0]}}
+]}
+```
 
 For conversation, send `speak` without motion or keyframes. Each clip's emotion and punctuation influence posture and palm orientation.
 Voice accents trigger independent reaches and pauses let the hands settle.
