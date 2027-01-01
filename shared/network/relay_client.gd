@@ -43,13 +43,25 @@ func _process(delta: float) -> void:
 			_socket = WebSocketPeer.new()
 			_connect_to_relay()
 
-func get_tts_url() -> String:
+func get_api_base_url() -> String:
 	var base := relay_ws_url.trim_suffix("/").trim_suffix("/ws")
 	if base.begins_with("wss://"):
-		return "https://" + base.trim_prefix("wss://") + "/api/v1/tts"
+		return "https://" + base.trim_prefix("wss://")
 	if base.begins_with("ws://"):
-		return "http://" + base.trim_prefix("ws://") + "/api/v1/tts"
+		return "http://" + base.trim_prefix("ws://")
 	return ""
+
+func get_tts_url() -> String:
+	var base := get_api_base_url()
+	return base + "/api/v1/tts" if not base.is_empty() else ""
+
+func get_stt_url() -> String:
+	var base := get_api_base_url()
+	return base + "/api/v1/stt" if not base.is_empty() else ""
+
+func get_chat_url() -> String:
+	var base := get_api_base_url()
+	return base + "/api/v1/chat" if not base.is_empty() else ""
 
 func is_connected_to_relay() -> bool:
 	return _is_connected and _socket.get_ready_state() == WebSocketPeer.STATE_OPEN

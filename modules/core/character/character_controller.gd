@@ -18,6 +18,7 @@ const MODELS := Config.MODELS
 @onready var _motion_service: MotionService = $MotionService
 @onready var _look_at_service: LookAtService = $LookAtService
 @onready var _speech_service: SpeechService = $SpeechService
+@onready var _voice_input_service: VoiceInputService = get_node_or_null("VoiceInputService") as VoiceInputService
 @onready var _idle_behavior: IdleBehavior = get_node_or_null("IdleBehavior") as IdleBehavior
 @onready var _spring_bone_service: SpringBoneService = get_node_or_null("SpringBoneService") as SpringBoneService
 @onready var _interaction_service: InteractionService = get_node_or_null("InteractionService") as InteractionService
@@ -149,6 +150,15 @@ func _bind_model(model: Node3D) -> void:
 	var active_relay: RelayClient = _relay if is_instance_valid(_relay) else null
 	_router.setup(_expression_service, _motion_service, _look_at_service, _speech_service)
 	_speech_service.setup(_expression_service, active_relay.get_tts_url() if active_relay != null else "")
+	if _voice_input_service != null:
+		_voice_input_service.setup(
+			_speech_service,
+			_idle_behavior,
+			active_relay.get_stt_url() if active_relay != null else "",
+			active_relay.get_chat_url() if active_relay != null else "",
+			Config.voice_enabled(),
+			Config.voice_vad_threshold()
+		)
 	if _interaction_service != null:
 		_interaction_service.setup(
 			_rig,
@@ -178,6 +188,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			switch_model("shino")
 		KEY_M:
 			cycle_model()
+		KEY_V:
+			if _voice_input_service != null:
+				_voice_input_service.toggle_enabled()
 
 func _on_command_received(event_type: String, payload: Dictionary) -> void:
 	if _idle_behavior != null:

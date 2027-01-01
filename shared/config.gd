@@ -42,3 +42,23 @@ static func interaction_language(fallback: String = "en") -> String:
 		return lang
 	return fallback
 
+static func voice_enabled(fallback: bool = true) -> bool:
+	var raw := OS.get_environment("UTSEI_MIC_ENABLED").strip_edges().to_lower()
+	if not raw.is_empty():
+		return raw in ["1", "true", "yes", "on"]
+	var settings := ConfigFile.new()
+	if settings.load(LOCAL_CONFIG) == OK:
+		return bool(settings.get_value("voice", "enabled", fallback))
+	return fallback
+
+static func voice_vad_threshold(fallback: float = 0.018) -> float:
+	var raw := OS.get_environment("UTSEI_MIC_THRESHOLD").strip_edges()
+	if raw.is_valid_float():
+		return clampf(raw.to_float(), 0.003, 0.25)
+	var settings := ConfigFile.new()
+	if settings.load(LOCAL_CONFIG) == OK:
+		var val = settings.get_value("voice", "vad_threshold", fallback)
+		if val is float or val is int:
+			return clampf(float(val), 0.003, 0.25)
+	return fallback
+
