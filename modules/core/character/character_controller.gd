@@ -142,7 +142,7 @@ func _bind_model(model: Node3D) -> void:
 		_camera.fit_to_rig(_rig)
 	_expression_service.setup(_rig)
 	_motion_service.setup(_rig, _expression_service)
-	_look_at_service.setup(_rig)
+	_look_at_service.setup(_rig, _camera)
 	if _idle_behavior != null:
 		_idle_behavior.setup(_expression_service, _motion_service, _look_at_service)
 	_router.setup(_expression_service, _motion_service, _look_at_service, _speech_service)
