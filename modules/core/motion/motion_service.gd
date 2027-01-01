@@ -31,6 +31,9 @@ var _custom_right_hand: String = ""
 var _custom_pose_timer: float = -1.0
 var _speaking: bool = false
 var _speech_level: float = 0.0
+var _interaction_bones: Dictionary = {} # bone_name -> Vector3 euler rad
+var _interaction_head_bias: Vector3 = Vector3.ZERO
+
 
 const BODY_BONES := [
 	"Hips", "Spine", "Chest", "UpperChest", "Neck",
@@ -79,12 +82,22 @@ func setup(rig: VRMRig, expression_service: ExpressionService = null) -> void:
 	_custom_pose_timer = -1.0
 	_speaking = false
 	_speech_level = 0.0
+	_interaction_bones.clear()
+	_interaction_head_bias = Vector3.ZERO
 	# Apply the resting arms and fingers before the first frame is displayed.
 	_process(0.0)
 
 func set_local_velocity(local_vel: Vector3) -> void:
 	if _leg_physics != null:
 		_leg_physics.set_local_velocity(local_vel)
+
+func set_interaction_offsets(bones: Dictionary, head_bias: Vector3) -> void:
+	_interaction_bones = bones
+	_interaction_head_bias = head_bias
+
+func clear_interaction_offsets() -> void:
+	_interaction_bones.clear()
+	_interaction_head_bias = Vector3.ZERO
 
 func set_speaking(active: bool) -> void:
 	_speaking = active
@@ -340,7 +353,7 @@ func _process(delta: float) -> void:
 						motion_data = _generator.sample(_gesture, delta, "cry", 0.0, sadness)
 					else:
 						_generator.reset()
-	_rig.head_bias = motion_data.get("head_bias", Vector3.ZERO)
+	_rig.head_bias = motion_data.get("head_bias", Vector3.ZERO) + _interaction_head_bias
 
 	var expr_trigger := str(motion_data.get("expression", ""))
 	if not expr_trigger.is_empty() and _expression_service != null:
@@ -383,6 +396,8 @@ func _process(delta: float) -> void:
 				target_euler = Basis.from_euler(target_euler).slerp(Basis.from_euler(overrides[bone_name]), gesture_weight).get_euler()
 			if additive.has(bone_name):
 				target_euler += additive[bone_name]
+		if _interaction_bones.has(bone_name):
+			target_euler += _interaction_bones[bone_name]
 		if phys_offsets.has(bone_name):
 			target_euler += phys_offsets[bone_name]
 		var prev_euler: Vector3 = _current_offsets.get(bone_name, target_euler)

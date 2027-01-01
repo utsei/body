@@ -69,6 +69,18 @@ fields. Body starts the audio and lip-sync together and matches mouth
 animation duration to the audio. If Core uses a custom API path, set
 `tts_url` on the SpeechService node to the full HTTP endpoint.
 
+## Direct touch & pet interaction
+
+Interact directly with the 3D character using left mouse clicks and strokes:
+- **Click head**: playful reaction with varied voice lines and head recoil.
+- **Rapid click head (pat-pat)**: head-patting combo with bouncy head/hair physics and flustered responses.
+- **Hold & drag on head/cheeks (stroke / pet)**: gentle petting with live head lean, hair sway, and relaxing/cozy voice responses.
+- **Click or rub belly / chest**: startled flinch and escalating angry reactions; petting or patting her head calms her down.
+- **Click or rub hands / shoulders**: playful hand-holding / greeting reactions.
+- **Camera controls**: dragging empty background orbits the camera, while `Shift+Left` / `Right` / `Middle` drag and scroll zoom work anywhere.
+
+Interaction dialogue defaults to English (`"en"`, matching Kokoro TTS) and can be switched to Indonesian (`"id"`) via `[interaction] language="id"` in `config.cfg` or `UTSEI_INTERACTION_LANG=id`.
+
 ## Models
 
 Body ships with `assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm` (`"pixiv"`) as the built-in default and fallback model in `scenes/main.tscn`.

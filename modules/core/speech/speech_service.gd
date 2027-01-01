@@ -105,6 +105,9 @@ func speak(text: String, emotion: String = "", intensity: float = 1.0, actions: 
 	if error != OK:
 		_on_tts_received(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray(), request, text, emotion, intensity, actions)
 
+func is_speaking() -> bool:
+	return _is_playing or _request != null
+
 func stop() -> void:
 	var interrupted := _is_playing
 	if _request != null:

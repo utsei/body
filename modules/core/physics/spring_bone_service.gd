@@ -102,6 +102,14 @@ func set_speech_state(active: bool, level: float) -> void:
 	_speaking = active
 	_raw_speech_level = clampf(level, 0.0, 1.0) if active else 0.0
 
+func add_impulse(force: Vector3) -> void:
+	if not enabled or _secondary == null:
+		return
+	_sway_vel += force
+	if _sway_vel.length() > 1.8:
+		_sway_vel = _sway_vel.normalized() * 1.8
+
+
 func update_anchor(delta: float) -> void:
 	if not enabled or _anchor == null or _character_root == null:
 		return

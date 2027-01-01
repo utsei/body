@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://shared/network/relay_client.gd" id="1_relay"]
 [ext_resource type="Script" path="res://modules/core/character/character_controller.gd" id="2_char"]
@@ -21,6 +21,7 @@
 [ext_resource type="Script" path="res://modules/core/motion/keyframe_player.gd" id="19_kf"]
 [ext_resource type="Script" path="res://modules/core/physics/spring_bone_service.gd" id="20_spring"]
 [ext_resource type="Script" path="res://modules/core/physics/leg_physics.gd" id="21_leg_phys"]
+[ext_resource type="Script" path="res://modules/core/interaction/interaction_service.gd" id="22_interact"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -100,5 +101,8 @@ script = ExtResource("17_idle_beh")
 
 [node name="SpringBoneService" type="Node" parent="CharacterController"]
 script = ExtResource("20_spring")
+
+[node name="InteractionService" type="Node" parent="CharacterController"]
+script = ExtResource("22_interact")
 
 [node name="Model" parent="CharacterController" instance=ExtResource("3_vrm")]

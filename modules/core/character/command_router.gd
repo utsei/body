@@ -80,6 +80,8 @@ func dispatch(event: CommandEvent) -> void:
 					event.get_float("intensity", 1.0),
 					actions
 				)
+		"state":
+			pass
 		_:
 			print("utsei/body: unhandled event '%s' -> %s" % [event.event_type, event.payload])
 

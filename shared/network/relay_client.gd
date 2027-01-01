@@ -51,6 +51,9 @@ func get_tts_url() -> String:
 		return "http://" + base.trim_prefix("ws://") + "/api/v1/tts"
 	return ""
 
+func is_connected_to_relay() -> bool:
+	return _is_connected and _socket.get_ready_state() == WebSocketPeer.STATE_OPEN
+
 func send_state(payload: Dictionary) -> void:
 	if _socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return

@@ -31,3 +31,14 @@ static func startup_model(preferred: String) -> String:
 	if available.has(key) and ResourceLoader.exists(available[key]):
 		return key
 	return FALLBACK_MODEL
+
+static func interaction_language(fallback: String = "en") -> String:
+	var lang := OS.get_environment("UTSEI_INTERACTION_LANG").strip_edges().to_lower()
+	if lang.is_empty():
+		var settings := ConfigFile.new()
+		if settings.load(LOCAL_CONFIG) == OK:
+			lang = str(settings.get_value("interaction", "language", "")).strip_edges().to_lower()
+	if lang in ["en", "id"]:
+		return lang
+	return fallback
+

@@ -20,6 +20,7 @@ const MODELS := Config.MODELS
 @onready var _speech_service: SpeechService = $SpeechService
 @onready var _idle_behavior: IdleBehavior = get_node_or_null("IdleBehavior") as IdleBehavior
 @onready var _spring_bone_service: SpringBoneService = get_node_or_null("SpringBoneService") as SpringBoneService
+@onready var _interaction_service: InteractionService = get_node_or_null("InteractionService") as InteractionService
 
 var _camera: OrbitCamera
 var _relay: RelayClient
@@ -145,8 +146,22 @@ func _bind_model(model: Node3D) -> void:
 	_look_at_service.setup(_rig, _camera)
 	if _idle_behavior != null:
 		_idle_behavior.setup(_expression_service, _motion_service, _look_at_service)
+	var active_relay: RelayClient = _relay if is_instance_valid(_relay) else null
 	_router.setup(_expression_service, _motion_service, _look_at_service, _speech_service)
-	_speech_service.setup(_expression_service, _relay.get_tts_url() if _relay != null else "")
+	_speech_service.setup(_expression_service, active_relay.get_tts_url() if active_relay != null else "")
+	if _interaction_service != null:
+		_interaction_service.setup(
+			_rig,
+			_camera,
+			_expression_service,
+			_motion_service,
+			_look_at_service,
+			_speech_service,
+			_idle_behavior,
+			_spring_bone_service,
+			active_relay,
+			Config.interaction_language()
+		)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
