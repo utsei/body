@@ -157,7 +157,8 @@ func _bind_model(model: Node3D) -> void:
 			active_relay.get_stt_url() if active_relay != null else "",
 			active_relay.get_chat_url() if active_relay != null else "",
 			Config.voice_enabled(),
-			Config.voice_vad_threshold()
+			Config.voice_vad_threshold(),
+			Config.voice_silence_seconds()
 		)
 	if _interaction_service != null:
 		_interaction_service.setup(

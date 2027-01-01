@@ -62,3 +62,14 @@ static func voice_vad_threshold(fallback: float = 0.018) -> float:
 			return clampf(float(val), 0.003, 0.25)
 	return fallback
 
+static func voice_silence_seconds(fallback: float = 1.50) -> float:
+	var raw := OS.get_environment("UTSEI_MIC_SILENCE_SECONDS").strip_edges()
+	if raw.is_valid_float():
+		return clampf(raw.to_float(), 0.4, 5.0)
+	var settings := ConfigFile.new()
+	if settings.load(LOCAL_CONFIG) == OK:
+		var val = settings.get_value("voice", "silence_seconds", fallback)
+		if val is float or val is int:
+			return clampf(float(val), 0.4, 5.0)
+	return fallback
+

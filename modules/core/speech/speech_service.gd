@@ -17,8 +17,6 @@ var _pause_seconds := 0.14
 var _expression_service: ExpressionService
 var _lip_sync: LipSync
 var _player: AudioStreamPlayer
-var _pitch_shift: AudioEffectPitchShift
-var _pitch_effect_idx: int = -1
 var _spectrum: AudioEffectSpectrumAnalyzerInstance
 var _request: HTTPRequest
 var _endpoint: String
@@ -57,23 +55,13 @@ func _ensure_speech_bus() -> void:
 		AudioServer.add_bus(bus_idx)
 		AudioServer.set_bus_name(bus_idx, SPEECH_BUS_NAME)
 		AudioServer.set_bus_send(bus_idx, "Master")
-	_pitch_effect_idx = -1
 	var spectrum_idx := -1
 	for i in range(AudioServer.get_bus_effect_count(bus_idx)):
 		var effect := AudioServer.get_bus_effect(bus_idx, i)
 		if effect is AudioEffectPitchShift:
-			_pitch_effect_idx = i
-			_pitch_shift = effect as AudioEffectPitchShift
+			AudioServer.set_bus_effect_enabled(bus_idx, i, false)
 		elif effect is AudioEffectSpectrumAnalyzer:
 			spectrum_idx = i
-	if _pitch_effect_idx < 0:
-		_pitch_shift = AudioEffectPitchShift.new()
-		_pitch_shift.pitch_scale = 1.0
-		AudioServer.add_bus_effect(bus_idx, _pitch_shift, 0)
-		_pitch_effect_idx = 0
-		if spectrum_idx >= 0:
-			spectrum_idx += 1
-	AudioServer.set_bus_effect_enabled(bus_idx, _pitch_effect_idx, false)
 	if spectrum_idx < 0:
 		var analyzer := AudioEffectSpectrumAnalyzer.new()
 		analyzer.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_1024
@@ -239,15 +227,11 @@ func _parse_float_header(headers: PackedStringArray, name: String) -> float:
 
 func _apply_audio_prosody(pitch_semitones: float, volume_db: float) -> void:
 	if _player != null:
-		# A small resampling shift brightens the voice without a second FFT pass.
-		_player.pitch_scale = pow(2.0, voice_semitones / 12.0)
+		# Use clean time-domain resampling instead of FFT AudioEffectPitchShift
+		# to avoid metallic/robotic vocoder artifacts on emotional segments.
+		var emotion_shift := clampf(pitch_semitones * 0.45, -1.0, 1.0)
+		_player.pitch_scale = pow(2.0, (voice_semitones + emotion_shift) / 12.0)
 		_player.volume_db = volume_db
-	var bus_idx := AudioServer.get_bus_index(SPEECH_BUS_NAME)
-	if bus_idx < 0 or _pitch_effect_idx < 0 or _pitch_shift == null:
-		return
-	var active := absf(pitch_semitones) > 0.01
-	_pitch_shift.pitch_scale = pow(2.0, pitch_semitones / 12.0) if active else 1.0
-	AudioServer.set_bus_effect_enabled(bus_idx, _pitch_effect_idx, active)
 
 func _decode_audio_buffer(content_type: String, body: PackedByteArray) -> AudioStream:
 	var is_wav := (

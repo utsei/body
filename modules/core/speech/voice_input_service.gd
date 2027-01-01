@@ -20,11 +20,11 @@ enum State {
 @export var enabled: bool = true
 @export var vad_threshold: float = 0.018
 @export var onset_seconds: float = 0.06
-@export var silence_seconds: float = 0.55
-@export var min_speech_seconds: float = 0.22
-@export var max_record_seconds: float = 10.0
-@export var preroll_seconds: float = 0.30
-@export var post_speech_cooldown: float = 0.45
+@export var silence_seconds: float = 1.50
+@export var min_speech_seconds: float = 0.25
+@export var max_record_seconds: float = 20.0
+@export var preroll_seconds: float = 0.45
+@export var post_speech_cooldown: float = 0.55
 @export var calibration_seconds: float = 0.40
 
 var _speech_service: SpeechService
@@ -62,7 +62,8 @@ func setup(
 	stt_url: String,
 	chat_url: String,
 	voice_enabled: bool = true,
-	threshold: float = 0.018
+	threshold: float = 0.018,
+	end_silence_seconds: float = 1.50
 ) -> void:
 	if _speech_service != null and _speech_service.speech_finished.is_connected(_on_speech_finished):
 		_speech_service.speech_finished.disconnect(_on_speech_finished)
@@ -73,6 +74,7 @@ func setup(
 	_chat_url = chat_url
 	enabled = voice_enabled
 	vad_threshold = clampf(threshold, 0.003, 0.25)
+	silence_seconds = clampf(end_silence_seconds, 0.4, 5.0)
 
 	if _speech_service != null and not _speech_service.speech_finished.is_connected(_on_speech_finished):
 		_speech_service.speech_finished.connect(_on_speech_finished)
@@ -211,10 +213,10 @@ func feed_mono_samples(mono: PackedFloat32Array, sample_rate: int) -> PackedFloa
 			_calibrated = true
 		return PackedFloat32Array()
 
-	var start_thresh := maxf(vad_threshold, _noise_floor * 2.6 + 0.004)
+	var start_thresh := maxf(vad_threshold, _noise_floor * 2.5 + 0.004)
 	var keep_thresh := maxf(
-		vad_threshold * 0.75,
-		maxf(_noise_floor * 1.9 + 0.003, _peak_rms * 0.22)
+		vad_threshold * 0.60,
+		maxf(_noise_floor * 1.6 + 0.002, minf(_peak_rms * 0.10, vad_threshold * 1.5))
 	)
 
 	if _state == State.IDLE:
@@ -254,7 +256,7 @@ func feed_mono_samples(mono: PackedFloat32Array, sample_rate: int) -> PackedFloa
 		if _silence_elapsed >= silence_seconds or _record_elapsed >= max_record_seconds:
 			var captured := _recorded_samples
 			var spoken_seconds := maxf(0.0, _record_elapsed - _silence_elapsed)
-			var trim_seconds := maxf(0.0, _silence_elapsed - 0.12)
+			var trim_seconds := maxf(0.0, _silence_elapsed - 0.25)
 			var peak := _peak_rms
 			_reset_capture_state()
 			_peak_rms = peak
@@ -496,6 +498,41 @@ static func encode_wav_16k_mono(samples: PackedFloat32Array, source_rate: int) -
 
 	var ratio := float(source_rate) / float(TARGET_SAMPLE_RATE)
 	var out_count := maxi(1, int(floor(float(samples.size()) / ratio)))
+	var resampled := PackedFloat32Array()
+	resampled.resize(out_count)
+
+	# Box-filter anti-aliased decimation + DC offset removal for clean 16 kHz ASR input.
+	var src_size := samples.size()
+	var mean := 0.0
+	for i in range(out_count):
+		var start_f := float(i) * ratio
+		var end_f := float(i + 1) * ratio
+		var start_idx := mini(int(floor(start_f)), src_size - 1)
+		var end_idx := mini(maxi(start_idx + 1, int(ceil(end_f))), src_size)
+		var acc := 0.0
+		var count := end_idx - start_idx
+		for j in range(start_idx, end_idx):
+			acc += samples[j]
+		var val := acc / float(count)
+		resampled[i] = val
+		mean += val
+	mean /= float(out_count)
+
+	var peak := 0.0
+	for i in range(out_count):
+		var centered := resampled[i] - mean
+		resampled[i] = centered
+		var a := absf(centered)
+		if a > peak:
+			peak = a
+
+	# Gently normalize quiet mic captures without amplifying background silence.
+	var gain := 1.0
+	if peak > 0.015 and peak < 0.85:
+		gain = minf(0.85 / peak, 6.0)
+	elif peak > 0.98:
+		gain = 0.95 / peak
+
 	var data_size := out_count * 2
 	var wav := PackedByteArray()
 	wav.resize(44 + data_size)
@@ -517,13 +554,8 @@ static func encode_wav_16k_mono(samples: PackedFloat32Array, source_rate: int) -
 	wav[36] = 100; wav[37] = 97; wav[38] = 116; wav[39] = 97 # "data"
 	wav.encode_u32(40, data_size)
 
-	var max_src := samples.size() - 1
 	for i in range(out_count):
-		var src_pos := float(i) * ratio
-		var idx0 := mini(int(floor(src_pos)), max_src)
-		var idx1 := mini(idx0 + 1, max_src)
-		var frac := src_pos - float(idx0)
-		var sample := clampf(lerpf(samples[idx0], samples[idx1], frac), -1.0, 1.0)
+		var sample := clampf(resampled[i] * gain, -1.0, 1.0)
 		var pcm := int(round(sample * 32767.0))
 		wav.encode_s16(44 + i * 2, pcm)
 
