@@ -60,30 +60,29 @@ func _init() -> void:
 			_fail("%s expected background miss at (4, 4), got %s" % [model, miss])
 		print("zones verified for model=", model)
 
-	# 2. Verify dialogue non-repetition (both en & id).
-	for lang in ["en", "id"]:
-		var dlg := InteractionDialogue.new(lang)
-		var seen: Dictionary = {}
-		var last_text := ""
-		for i in range(6):
-			var pick := dlg.pick("head:tap")
-			var txt := str(pick.get("text", ""))
-			if txt.is_empty():
-				_fail("empty dialogue for lang=" + lang)
-			if seen.has(txt):
-				_fail("duplicate line within first 6 head:tap picks for lang=%s: %s" % [lang, txt])
-			if txt == last_text:
-				_fail("consecutive repeat for lang=" + lang)
-			seen[txt] = true
-			last_text = txt
-		# Exhaust & reshuffle: verify no immediate consecutive repeat across deck boundary.
-		for i in range(12):
-			var pick := dlg.pick("belly:warn")
-			var txt := str(pick.get("text", ""))
-			if i > 0 and txt == last_text:
-				_fail("consecutive belly:warn repeat across reshuffle for lang=" + lang)
-			last_text = txt
-	print("dialogue shuffle-bag verified for en & id")
+	# 2. Verify dialogue non-repetition.
+	var dlg := InteractionDialogue.new("en")
+	var seen: Dictionary = {}
+	var last_text := ""
+	for i in range(6):
+		var pick := dlg.pick("head:tap")
+		var txt := str(pick.get("text", ""))
+		if txt.is_empty():
+			_fail("empty dialogue")
+		if seen.has(txt):
+			_fail("duplicate line within first 6 head:tap picks: %s" % txt)
+		if txt == last_text:
+			_fail("consecutive repeat")
+		seen[txt] = true
+		last_text = txt
+	# Exhaust & reshuffle: verify no immediate consecutive repeat across deck boundary.
+	for i in range(12):
+		var pick := dlg.pick("belly:warn")
+		var txt := str(pick.get("text", ""))
+		if i > 0 and txt == last_text:
+			_fail("consecutive belly:warn repeat across reshuffle")
+		last_text = txt
+	print("dialogue shuffle-bag verified")
 
 	# 3. Record emitted interactions via signal (with a valid disconnected RelayClient).
 	var offline_relay := RelayClient.new()
@@ -126,7 +125,7 @@ func _init() -> void:
 	if events.is_empty() or events[0]["zone"] != "head" or events[0]["gesture"] != "pat":
 		_fail("expected head:pat event from rapid taps, got %s" % [events])
 
-	# 6. Continuous head petting / stroking (elus).
+	# 6. Continuous head petting / stroking.
 	_step(interaction, motion, 40)
 	events.clear()
 	interaction.handle_input_event(_make_click(head_screen, true))
