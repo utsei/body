@@ -42,6 +42,9 @@ func set_expression(expression_name: String, intensity: float = 1.0, hold_durati
 		return
 	if expression_name in ["cry", "crying", "nangis", "menangis"]:
 		expression_name = "sad"
+	if expression_name in ["scared", "afraid", "fear", "takut"]:
+		expression_name = "surprised"
+		intensity *= 0.8
 	var cap := 1.0
 	if config != null and config.expression_intensity_caps.has(expression_name):
 		cap = float(config.expression_intensity_caps[expression_name])

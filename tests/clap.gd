@@ -8,6 +8,11 @@ func _init() -> void:
 	main.get_node("RelayClient").queue_free()
 	root.add_child(main)
 	await process_frame
+	var controller: CharacterController = main.get_node("CharacterController")
+	if not controller.switch_model(CharacterController.Config.FALLBACK_MODEL):
+		push_error("Bundled model unavailable")
+		quit(1)
+		return
 	skeleton = main.get_node("CharacterController/VRMRig").skeleton
 	var motion: MotionService = main.get_node("CharacterController/MotionService")
 	for fps in [30, 60, 120]:

@@ -7,7 +7,8 @@ signal speech_level_changed(level: float)
 signal speech_finished()
 
 const SPEECH_BUS_NAME := "UtseiSpeech"
-const SEGMENT_PAUSE_SECONDS := 0.14
+@export_range(-2.0, 3.0, 0.05) var voice_semitones := 0.85
+var _pause_seconds := 0.14
 
 # Set this only when Core's HTTP endpoint differs from the relay URL.
 @export var tts_url: String = ""
@@ -125,7 +126,7 @@ func _process(delta: float) -> void:
 		var low := _spectrum.get_magnitude_for_frequency_range(120.0, 450.0, AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_AVERAGE).length()
 		var mid := _spectrum.get_magnitude_for_frequency_range(450.0, 1800.0, AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_AVERAGE).length()
 		var high := _spectrum.get_magnitude_for_frequency_range(1800.0, 4200.0, AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_AVERAGE).length()
-		_lip_sync.update_audio(maxf(pos, 0.0), low, mid, high, delta)
+		_lip_sync.update_audio(maxf(pos, 0.0) / _player.pitch_scale, low, mid, high, delta)
 	speech_level_changed.emit(_lip_sync.get_speech_level())
 
 func _on_tts_received(result: int, status: int, headers: PackedStringArray, body: PackedByteArray, request: HTTPRequest, text: String, emotion: String, intensity: float, actions: Dictionary) -> void:
@@ -181,6 +182,7 @@ func _parse_tts_segments(body: PackedByteArray) -> Array[Dictionary]:
 		result.append({
 			"text": str(item.get("text", "")),
 			"emotion": str(item.get("emotion", "")),
+			"intensity": item.get("intensity"),
 			"pitch_semitones": clampf(float(item.get("pitch_semitones", 0.0)), -4.0, 4.0),
 			"volume_db": clampf(float(item.get("volume_db", 0.0)), -12.0, 6.0),
 			"audio": stream,
@@ -203,6 +205,8 @@ func _parse_float_header(headers: PackedStringArray, name: String) -> float:
 
 func _apply_audio_prosody(pitch_semitones: float, volume_db: float) -> void:
 	if _player != null:
+		# A small resampling shift brightens the voice without a second FFT pass.
+		_player.pitch_scale = pow(2.0, voice_semitones / 12.0)
 		_player.volume_db = volume_db
 	var bus_idx := AudioServer.get_bus_index(SPEECH_BUS_NAME)
 	if bus_idx < 0 or _pitch_effect_idx < 0 or _pitch_shift == null:
@@ -246,11 +250,23 @@ func _play_next_segment() -> void:
 	var audio: AudioStream = seg.get("audio")
 	var seg_text := str(seg.get("text", ""))
 	var seg_emotion := str(seg.get("emotion", ""))
+	var intensity := _fallback_intensity
+	if seg.get("intensity") != null:
+		intensity = clampf(float(seg.intensity), 0.0, 1.0)
+	_pause_seconds = 0.12
+	if seg_text.ends_with("...") or seg_text.ends_with("…"):
+		_pause_seconds = 0.26
+	elif seg_text.ends_with(",") or seg_text.ends_with(";"):
+		_pause_seconds = 0.065
+	elif seg_emotion == "scared":
+		_pause_seconds = 0.21
+	elif seg_emotion == "happy":
+		_pause_seconds = 0.085
 	var pitch_semitones := float(seg.get("pitch_semitones", 0.0))
 	var volume_db := float(seg.get("volume_db", 0.0))
 	if _expression_service != null:
 		if not seg_emotion.is_empty():
-			_expression_service.set_expression(seg_emotion, _fallback_intensity)
+			_expression_service.set_expression(seg_emotion, intensity)
 		elif not _fallback_emotion.is_empty():
 			_expression_service.set_expression(_fallback_emotion, _fallback_intensity)
 		else:
@@ -260,7 +276,7 @@ func _play_next_segment() -> void:
 	_player.play()
 	_is_playing = true
 	if _lip_sync != null:
-		_lip_sync.speak(seg_text, audio.get_length(), _spectrum != null)
+		_lip_sync.speak(seg_text, audio.get_length() / _player.pitch_scale, _spectrum != null)
 
 func _begin_speech(text: String, emotion: String, intensity: float, audio: AudioStream = null, actions: Dictionary = {}, pitch_semitones: float = 0.0, volume_db: float = 0.0) -> void:
 	# Fire deferred look_at/expression/motion/animation at the exact same frame audio begins.
@@ -282,14 +298,14 @@ func _begin_speech(text: String, emotion: String, intensity: float, audio: Audio
 		_is_playing = _lip_sync != null
 	speech_started.emit(text, emotion)
 	if _lip_sync != null:
-		_lip_sync.speak(text, audio.get_length() if audio != null else 0.0, use_audio_envelope)
+		_lip_sync.speak(text, audio.get_length() / _player.pitch_scale if audio != null else 0.0, use_audio_envelope)
 	elif audio == null:
 		_finish_speech()
 
 func _on_player_finished() -> void:
 	if not _segment_queue.is_empty() and _segment_pause_timer != null:
 		_player.stream = null
-		_segment_pause_timer.start(SEGMENT_PAUSE_SECONDS)
+		_segment_pause_timer.start(_pause_seconds)
 		return
 	_finish_speech()
 

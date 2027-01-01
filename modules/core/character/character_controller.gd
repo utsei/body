@@ -1,15 +1,10 @@
 extends Node3D
 class_name CharacterController
 
-const MODELS: Dictionary = {
-	"pixiv": "res://assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm",
-	"faafaa": "res://assets/models/faafaa-vrm_free/faa-free.vrm",
-	"shino": "res://assets/models/Shino-vrm-v2.1/Shino-v2.1.vrm",
-}
-const DEFAULT_MODEL := "faafaa"
-const FALLBACK_MODEL := "pixiv"
+const Config := preload("res://shared/config.gd")
+const MODELS := Config.MODELS
 
-@export_enum("pixiv", "faafaa", "shino") var active_model: String = DEFAULT_MODEL
+@export_enum("pixiv", "faafaa", "shino") var active_model: String = Config.FALLBACK_MODEL
 @export var relay_client_path: NodePath
 @export var camera_path: NodePath
 @export var model_path: NodePath = NodePath("Model")
@@ -49,8 +44,8 @@ func _ready() -> void:
 	if _relay != null:
 		_relay.command_received.connect(_on_command_received)
 
-	if not switch_model(active_model):
-		if active_model != FALLBACK_MODEL and switch_model(FALLBACK_MODEL):
+	if not switch_model(Config.startup_model(active_model)):
+		if active_model != Config.FALLBACK_MODEL and switch_model(Config.FALLBACK_MODEL):
 			return
 		var fallback := get_node_or_null(model_path) as Node3D
 		if fallback != null:

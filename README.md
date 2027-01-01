@@ -43,7 +43,8 @@ templates installed, override the target and output path as needed:
 make build PRESET="Windows x86_64" EXPORT_PATH=builds/UtseiBody.exe
 ```
 
-Body plays Edge TTS audio from Core (`en-GB-SoniaNeural` by default, configurable via `EDGE_TTS_VOICE` on Core).
+Body plays segmented Kokoro or Edge TTS audio from Core (`en-GB-SoniaNeural` by default, configurable via `EDGE_TTS_VOICE` on Core).
+Set `voice_semitones` on SpeechService to adjust brightness (default +0.85, original pitch 0). Each clip updates facial expression, timing and lip-sync. For a mood change try `[scared] Who’s there? [happy] Oh, it’s you!` with the updated Core.
 The existing MCP speech tools still accept the same text and emotion
 fields. Body starts the audio and lip-sync together and matches mouth
 animation duration to the audio. If Core uses a custom API path, set
@@ -52,13 +53,11 @@ animation duration to the audio. If Core uses a custom API path, set
 ## Models
 
 Body ships with `assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm` (`"pixiv"`) as the built-in default and fallback model in `scenes/main.tscn`.
-You can install additional `.vrm` models locally without committing them:
-
-1. Extract the `.vrm` archive into `assets/models/<folder>/`.
-2. Run `make import` (or open the project in Godot) so Godot generates `.import` files.
-3. Register the path in `MODELS` inside `modules/core/character/character_controller.gd` (and update `DEFAULT_MODEL`, `@export_enum`, and `_unhandled_input()` if needed).
-
-If the model configured in `DEFAULT_MODEL` is not present locally, Body automatically falls back to `FALLBACK_MODEL` (`"pixiv"`, `pixiv_vrm1_sample/pixiv_vrm1_sample.vrm`).
+Use `UTSEI_MODEL=faafaa make run` or `UTSEI_MODEL=shino make run` to select
+an installed model locally. Without that variable the Inspector selection
+applies. Missing or unknown models fall back to Pixiv. Register additional
+paths in `shared/config.gd` and run `make import`. See [assets/models/README.md](assets/models/README.md)
+for licensing and compatibility.
 
 Switch models at runtime using:
 - **`1`** — `pixiv` (`assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm`, built-in fallback)
