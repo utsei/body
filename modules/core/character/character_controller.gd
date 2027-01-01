@@ -40,6 +40,7 @@ func _ready() -> void:
 	_speech_service.speech_finished.connect(func() -> void:
 		_motion_service.set_speaking(false)
 	)
+	_speech_service.phrase_started.connect(_motion_service.begin_phrase)
 	_speech_service.speech_level_changed.connect(_motion_service.set_speech_level)
 	if _relay != null:
 		_relay.command_received.connect(_on_command_received)
@@ -84,7 +85,7 @@ func _on_character_drag_requested(world_delta: Vector3) -> void:
 	_target_position = next_target
 
 func switch_model(model_key: String) -> bool:
-	var path: String = str(MODELS.get(model_key, ""))
+	var path: String = str(Config.models().get(model_key, ""))
 	if path.is_empty():
 		push_warning("utsei/body: unknown model key '%s'" % model_key)
 		return false
@@ -124,7 +125,7 @@ func switch_model(model_key: String) -> bool:
 	return true
 
 func cycle_model() -> void:
-	var keys := MODELS.keys()
+	var keys := Config.models().keys()
 	if keys.is_empty():
 		return
 	var start_idx := keys.find(_current_model_key)

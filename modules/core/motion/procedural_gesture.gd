@@ -16,16 +16,15 @@ const SUPPORTED := [
 func play(gesture_name: String, duration: float = 0.0) -> bool:
 	var lower := gesture_name.to_lower()
 	match lower:
-		"hi", "hello", "hai", "halo": lower = "wave"
-		"thumb_up", "thumbsup", "like", "jempol": lower = "thumbs_up"
+		"hi", "hello": lower = "wave"
+		"thumb_up", "thumbsup", "like": lower = "thumbs_up"
 		"v", "victory": lower = "peace"
 		"hand_on_hip", "hands_on_hips": lower = "hips"
 		"arms_crossed": lower = "cross_arms"
-		"peluk", "embrace": lower = "hug"
-		"backflip", "flip", "salto_belakang": lower = "salto"
-		"salto_depan": lower = "frontflip"
-		"lompat", "hop": lower = "jump"
-		"putar", "twirl": lower = "spin"
+		"embrace": lower = "hug"
+		"backflip", "flip": lower = "salto"
+		"hop": lower = "jump"
+		"twirl": lower = "spin"
 	if not SUPPORTED.has(lower):
 		return false
 	_active = lower
@@ -348,7 +347,7 @@ func setup(rig: VRMRig) -> void:
 			_arms[prefix] = Vector3(absf(points[0].x), points[0].distance_to(points[1]), points[1].distance_to(points[2]))
 
 # Wrist coordinates are measured from the shoulder midpoint, mirrored per side.
-func solve_arm(bones: Dictionary, side: int, wrist: Vector3, fingers: Vector3, palm: Vector3) -> void:
+func solve_arm(bones: Dictionary, side: int, wrist: Vector3, fingers: Vector3, palm: Vector3, elbow_spread: float = 0.65) -> void:
 	var prefix := "Left" if side > 0 else "Right"
 	var lengths: Vector3 = _arms.get(prefix, Vector3(0.109, 0.22, 0.215))
 	var reach := lengths.y + lengths.z
@@ -359,7 +358,7 @@ func solve_arm(bones: Dictionary, side: int, wrist: Vector3, fingers: Vector3, p
 	var axis := target.normalized()
 	var distance := clampf(target.length(), absf(lengths.y - lengths.z) + 0.001, reach - 0.001)
 	var along := (lengths.y ** 2 - lengths.z ** 2 + distance ** 2) / (2.0 * distance)
-	var pole := Vector3(side * 0.65, -1, -0.45).slide(axis).normalized()
+	var pole := Vector3(side * elbow_spread, -1, -0.45).slide(axis).normalized()
 	var elbow := axis * along + pole * sqrt(maxf(0, lengths.y ** 2 - along ** 2))
 	var upper := Basis(Quaternion(Vector3.RIGHT * side, elbow.normalized()))
 	var lower := _hand_frame(axis * distance - elbow, palm, side)

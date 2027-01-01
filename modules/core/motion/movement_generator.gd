@@ -39,12 +39,10 @@ func _goal() -> Dictionary:
 			"cry":
 				# Travel between the sternum and the cheek on a sob.
 				goal[side] = Vector3(0.055 + reach * 0.055, -0.23 + emphasis * (0.21 + high * 0.09), 0.155 + forward * 0.055)
-			_:
-				goal[side] = Vector3(0.13 + reach * 0.18, -0.32 + high * emphasis * 0.20, 0.16 + forward * emphasis * 0.18)
 	return goal
 
 func sample(arms: ProceduralGesture, delta: float, mode: String, level: float, intensity: float) -> Dictionary:
-	if mode.is_empty():
+	if mode not in ["dance", "cry"]:
 		reset()
 		return {}
 	if mode != _mode:

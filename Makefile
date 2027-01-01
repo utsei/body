@@ -26,3 +26,4 @@ test: import ## Run headless animation checks
 	$(GODOT) --headless --path . --script res://tests/clap.gd
 	$(GODOT) --headless --path . --script res://tests/landing.gd
 	$(GODOT) --headless --path . --script res://tests/generated_motion.gd
+	$(GODOT) --headless --path . --script res://tests/speech_motion.gd

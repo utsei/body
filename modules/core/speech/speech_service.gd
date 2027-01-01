@@ -1,6 +1,7 @@
 extends Node
 class_name SpeechService
 
+signal phrase_started(text: String, emotion: String, intensity: float)
 signal speech_started(text: String, emotion: String)
 signal speech_actions_triggered(actions: Dictionary)
 signal speech_level_changed(level: float)
@@ -24,6 +25,8 @@ var _endpoint: String
 var _is_playing: bool = false
 var _segment_queue: Array[Dictionary] = []
 var _segment_pause_timer: Timer
+var _pcm := PackedByteArray()
+var _sample_rate := 0
 var _fallback_emotion: String = ""
 var _fallback_intensity: float = 1.0
 
@@ -103,6 +106,7 @@ func speak(text: String, emotion: String = "", intensity: float = 1.0, actions: 
 		_on_tts_received(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray(), request, text, emotion, intensity, actions)
 
 func stop() -> void:
+	var interrupted := _is_playing
 	if _request != null:
 		_request.cancel_request()
 		_request.queue_free()
@@ -117,6 +121,29 @@ func stop() -> void:
 	_apply_audio_prosody(0.0, 0.0)
 	speech_level_changed.emit(0.0)
 	_reset_pose()
+	if interrupted:
+		speech_finished.emit()
+
+# Preview a short window of Kokoro's mono PCM so the hand can travel before
+# the accented word. Compressed streams use the live lip-sync envelope.
+func _prepare_phrase(text: String, emotion: String, intensity: float, audio: AudioStream) -> void:
+	_pcm = PackedByteArray()
+	if audio is AudioStreamWAV and audio.format == AudioStreamWAV.FORMAT_16_BITS and not audio.stereo:
+		_pcm = audio.data
+		_sample_rate = audio.mix_rate
+	phrase_started.emit(text, emotion, intensity)
+
+func _upcoming_level(position: float) -> float:
+	var start := int((position + 0.16 * _player.pitch_scale) * _sample_rate)
+	var end := mini(start + int(0.055 * _sample_rate), _pcm.size() >> 1)
+	if start >= end:
+		return 0.0
+	var power := 0.0
+	for i in range(start, end, 4):
+		var amplitude := _pcm.decode_s16(2 * i) / 32768.0
+		power += amplitude * amplitude
+	var rms := sqrt(power / ceilf((end - start) / 4.0))
+	return clampf((rms - 0.008) * 5.0, 0.0, 1.0)
 
 func _process(delta: float) -> void:
 	if not _is_playing or _lip_sync == null:
@@ -127,6 +154,10 @@ func _process(delta: float) -> void:
 		var mid := _spectrum.get_magnitude_for_frequency_range(450.0, 1800.0, AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_AVERAGE).length()
 		var high := _spectrum.get_magnitude_for_frequency_range(1800.0, 4200.0, AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_AVERAGE).length()
 		_lip_sync.update_audio(maxf(pos, 0.0) / _player.pitch_scale, low, mid, high, delta)
+		if not _pcm.is_empty():
+			var ahead := _upcoming_level(maxf(pos, 0.0))
+			speech_level_changed.emit(maxf(ahead, 0.55 * _lip_sync.get_speech_level()))
+			return
 	speech_level_changed.emit(_lip_sync.get_speech_level())
 
 func _on_tts_received(result: int, status: int, headers: PackedStringArray, body: PackedByteArray, request: HTTPRequest, text: String, emotion: String, intensity: float, actions: Dictionary) -> void:
@@ -271,6 +302,7 @@ func _play_next_segment() -> void:
 			_expression_service.set_expression(_fallback_emotion, _fallback_intensity)
 		else:
 			_expression_service.set_expression("neutral", 0.0)
+	_prepare_phrase(seg_text, seg_emotion if not seg_emotion.is_empty() else _fallback_emotion, intensity, audio)
 	_apply_audio_prosody(pitch_semitones, volume_db)
 	_player.stream = audio
 	_player.play()
@@ -297,6 +329,7 @@ func _begin_speech(text: String, emotion: String, intensity: float, audio: Audio
 		_apply_audio_prosody(0.0, 0.0)
 		_is_playing = _lip_sync != null
 	speech_started.emit(text, emotion)
+	_prepare_phrase(text, emotion, intensity, audio)
 	if _lip_sync != null:
 		_lip_sync.speak(text, audio.get_length() / _player.pitch_scale if audio != null else 0.0, use_audio_envelope)
 	elif audio == null:
@@ -305,6 +338,9 @@ func _begin_speech(text: String, emotion: String, intensity: float, audio: Audio
 func _on_player_finished() -> void:
 	if not _segment_queue.is_empty() and _segment_pause_timer != null:
 		_player.stream = null
+		if _lip_sync != null:
+			_lip_sync.stop()
+		speech_level_changed.emit(0.0)
 		_segment_pause_timer.start(_pause_seconds)
 		return
 	_finish_speech()
@@ -330,6 +366,7 @@ func _finish_speech() -> void:
 	speech_finished.emit()
 
 func _reset_pose() -> void:
+	_pcm = PackedByteArray()
 	if _lip_sync != null:
 		_lip_sync.stop()
 	if _expression_service != null:

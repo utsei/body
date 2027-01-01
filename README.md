@@ -23,11 +23,12 @@ speak       { "text": "Hello!", "emotion": "happy" }
 Send `motion` with `{"name":"dance","duration":8}` or `{"name":"cry","duration":4}`.
 These durations are the defaults. Body generates fresh goals for each beat,
 using the model's arm lengths and the supporting foot to place the body.
-Dance also accepts `joget`, `nari`, and `menari`. Cry accepts `nangis` and
-`menangis`. A `sad` expression produces a softer response scaled by intensity.
+Use English motion names regardless of the dialogue language. A `sad` expression produces a softer response scaled by intensity.
 
-For conversation, send `speak` without motion or keyframes. The speech level
-and syllable onsets drive the gestures. Explicit poses, motions and animation
+For conversation, send `speak` without motion or keyframes. Each clip's emotion and punctuation influence posture and palm orientation.
+Voice accents trigger independent reaches and pauses let the hands settle.
+Body previews mono 16-bit WAV audio by 160 ms and uses live speech levels
+for other formats. Explicit poses, motions and animation
 keyframes take priority. Use keyframes for a specific sequence of moves.
 Body generates motion locally from procedural rules. It does not interpret
 free-form choreography descriptions or detect a music beat.
@@ -53,10 +54,17 @@ animation duration to the audio. If Core uses a custom API path, set
 ## Models
 
 Body ships with `assets/models/pixiv_vrm1_sample/pixiv_vrm1_sample.vrm` (`"pixiv"`) as the built-in default and fallback model in `scenes/main.tscn`.
-Use `UTSEI_MODEL=faafaa make run` or `UTSEI_MODEL=shino make run` to select
-an installed model locally. Without that variable the Inspector selection
-applies. Missing or unknown models fall back to Pixiv. Register additional
-paths in `shared/config.gd` and run `make import`. See [assets/models/README.md](assets/models/README.md)
+To customize your local model, copy the example and edit it:
+
+```sh
+cp config.example.cfg config.cfg
+```
+
+Set `model` under `[character]` and add or override paths under `[models]`.
+The local `config.cfg` is ignored by Git. Run `make import` after adding a
+model. `UTSEI_MODEL=faafaa make run` temporarily overrides the file. When no
+local settings exist, the Inspector selection applies. Missing or unknown
+models fall back to Pixiv. See [assets/models/README.md](assets/models/README.md)
 for licensing and compatibility.
 
 Switch models at runtime using:

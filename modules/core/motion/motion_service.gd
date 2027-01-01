@@ -7,6 +7,8 @@ var _rig: VRMRig
 var _expression_service: ExpressionService
 var _idle_breathing: IdleBreathing
 var _generator := preload("res://modules/core/motion/movement_generator.gd").new()
+const SpeechMotion := preload("res://modules/core/motion/speech_motion.gd")
+var _speech_motion := SpeechMotion.new()
 var _generated := ""
 var _follow := {}
 var _gesture: ProceduralGesture
@@ -53,6 +55,7 @@ func setup(rig: VRMRig, expression_service: ExpressionService = null) -> void:
 		_leg_physics.name = "LegPhysics"
 		add_child(_leg_physics)
 	_leg_physics.reset()
+	_speech_motion = SpeechMotion.new()
 	_generator.reset()
 	_generated = ""
 	_rig.head_bias = Vector3.ZERO
@@ -87,6 +90,9 @@ func set_speaking(active: bool) -> void:
 	if not active:
 		_speech_level = 0.0
 
+func begin_phrase(text: String, emotion: String, intensity: float) -> void:
+	_speech_motion.begin_phrase(text, emotion, intensity)
+
 func set_speech_level(level: float) -> void:
 	_speech_level = clampf(level, 0.0, 1.0)
 
@@ -105,9 +111,9 @@ func play_motion(motion_name: String, duration: float = 0.0) -> void:
 	if _gesture != null:
 		_gesture.stop()
 	match motion_name.strip_edges().to_lower():
-		"dance", "dancing", "nari", "menari", "joget":
+		"dance", "dancing":
 			_generated = "dance"
-		"cry", "crying", "nangis", "menangis":
+		"cry", "crying":
 			_generated = "cry"
 	if not _generated.is_empty():
 		_active_motion = _generated
@@ -228,23 +234,25 @@ func _process(delta: float) -> void:
 
 	var base_offsets := _idle_breathing.sample(delta) if _idle_breathing != null else {}
 	var motion_data := {}
+	var conversational := false
 	var animated := _keyframe_player != null and _keyframe_player.is_active()
 	if animated:
 		motion_data = _keyframe_player.sample(delta)
 	elif _gesture != null:
 		motion_data = _gesture.sample(delta)
 		if motion_data.is_empty() and _custom_pose_timer < 0.0:
-			var mode := _generated
-			var strength := 1.0
-			var sadness := _expression_service.sadness() if _expression_service != null else 0.0
-			if mode.is_empty() and sadness > 0:
-				mode = "cry"
-				strength = sadness
-			elif mode.is_empty() and _speaking:
-				mode = "talk"
 			if not _generated.is_empty():
-				strength *= smoothstep(0.0, 0.38, _remaining_duration)
-			motion_data = _generator.sample(_gesture, delta, mode, _speech_level, strength)
+				var strength := smoothstep(0.0, 0.38, _remaining_duration)
+				motion_data = _generator.sample(_gesture, delta, _generated, _speech_level, strength)
+			else:
+				motion_data = _speech_motion.sample(_gesture, delta, _speaking, _speech_level)
+				conversational = not motion_data.is_empty()
+				if not _speaking and motion_data.is_empty():
+					var sadness := _expression_service.sadness() if _expression_service != null else 0.0
+					if sadness > 0:
+						motion_data = _generator.sample(_gesture, delta, "cry", 0.0, sadness)
+					else:
+						_generator.reset()
 	_rig.head_bias = motion_data.get("head_bias", Vector3.ZERO)
 
 	var expr_trigger := str(motion_data.get("expression", ""))
@@ -299,7 +307,11 @@ func _process(delta: float) -> void:
 				var response := 19.0 if bone_name.ends_with("Hand") else 28.0
 				goal = prior.slerp(goal, 1.0 - exp(-delta * response))
 				_follow[bone_name] = goal
-			next_euler = Basis.from_euler(prev_euler).slerp(goal, speed).get_euler()
+			var previous := Basis.from_euler(prev_euler)
+			if conversational and (bone_name.ends_with("Arm") or bone_name.ends_with("Hand")):
+				var angle := previous.get_rotation_quaternion().angle_to(goal.get_rotation_quaternion())
+				speed = minf(speed, deg_to_rad(380.0) * delta / maxf(angle, 0.0001))
+			next_euler = previous.slerp(goal, speed).get_euler()
 		_current_offsets[bone_name] = next_euler
 		_rig.set_bone_skeleton_offset(bone_idx, next_euler)
 

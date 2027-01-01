@@ -40,9 +40,9 @@ func set_expression(expression_name: String, intensity: float = 1.0, hold_durati
 	if intensity <= 0.0 or expression_name == "neutral":
 		clear_expression()
 		return
-	if expression_name in ["cry", "crying", "nangis", "menangis"]:
+	if expression_name in ["cry", "crying"]:
 		expression_name = "sad"
-	if expression_name in ["scared", "afraid", "fear", "takut"]:
+	if expression_name in ["scared", "afraid", "fear"]:
 		expression_name = "surprised"
 		intensity *= 0.8
 	var cap := 1.0

@@ -31,7 +31,7 @@ func _init() -> void:
 			continue
 		check(cc.switch_model(model), "Failed to load " + model)
 		motion._generator._rng.seed = 281
-		for mode in ["dance", "cry", "talk"]:
+		for mode in ["dance", "cry"]:
 			var generator := motion._generator
 			var first: Dictionary = generator.sample(motion._gesture, 0.4, mode, 0.5, 1.0)
 			generator.reset()
@@ -41,7 +41,7 @@ func _init() -> void:
 		motion._generator._rng.seed = 281
 		for fps in [30, 60, 120]:
 			test_dance(motion, rig, fps)
-		motion.play_motion("nangis", 2.0)
+		motion.play_motion("cry", 2.0)
 		for i in 60:
 			motion._process(1.0 / 60)
 		check(expression.sadness() > 0 and rig.head_bias.x > 0.1, "Cry should lower the head")
@@ -52,9 +52,10 @@ func _init() -> void:
 			motion._process(1.0 / 60)
 		check(motion.is_busy() and rig.head_bias.x > 0.06, "Missing speech emphasis")
 		expression.set_expression("sad", 0.9)
+		motion.begin_phrase("I miss you.", "sad", 0.9)
 		for i in 60:
 			motion._process(1.0 / 60)
-		check(motion._generator._mode == "cry", "Sad speech lost body movement")
+		check(rig.head_bias.x > 0.16 and motion._generator._mode == "", "Sad speech lost body movement")
 		motion.set_pose({"LeftLowerLeg": [45, 0, 0]})
 		for i in 60:
 			motion._process(1.0 / 60)
