@@ -69,6 +69,21 @@ fields. Body starts the audio and lip-sync together and matches mouth
 animation duration to the audio. If Core uses a custom API path, set
 `tts_url` on the SpeechService node to the full HTTP endpoint.
 
+## MCP with the microphone off
+
+Press **V** in the Body window to toggle the microphone. With the microphone off,
+Body still responds to MCP commands and plays TTS.
+
+To start with the microphone off every time, add this to your local `config.cfg`:
+
+```ini
+[voice]
+enabled=false
+```
+
+For one session, launch with `UTSEI_MIC_ENABLED=0 make run`. You can press **V**
+to turn listening back on during that session.
+
 ## Direct touch & pet interaction
 
 Interact directly with the 3D character using left mouse clicks and strokes:

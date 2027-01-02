@@ -47,6 +47,17 @@ func _ready() -> void:
 	if _relay != null:
 		_relay.command_received.connect(_on_command_received)
 
+	if _voice_input_service != null:
+		_voice_input_service.setup(
+			_speech_service,
+			_idle_behavior,
+			_relay.get_stt_url() if _relay != null else "",
+			_relay.get_chat_url() if _relay != null else "",
+			Config.voice_enabled(),
+			Config.voice_vad_threshold(),
+			Config.voice_silence_seconds()
+		)
+
 	if not switch_model(Config.startup_model(active_model)):
 		if active_model != Config.FALLBACK_MODEL and switch_model(Config.FALLBACK_MODEL):
 			return
@@ -150,16 +161,6 @@ func _bind_model(model: Node3D) -> void:
 	var active_relay: RelayClient = _relay if is_instance_valid(_relay) else null
 	_router.setup(_expression_service, _motion_service, _look_at_service, _speech_service)
 	_speech_service.setup(_expression_service, active_relay.get_tts_url() if active_relay != null else "")
-	if _voice_input_service != null:
-		_voice_input_service.setup(
-			_speech_service,
-			_idle_behavior,
-			active_relay.get_stt_url() if active_relay != null else "",
-			active_relay.get_chat_url() if active_relay != null else "",
-			Config.voice_enabled(),
-			Config.voice_vad_threshold(),
-			Config.voice_silence_seconds()
-		)
 	if _interaction_service != null:
 		_interaction_service.setup(
 			_rig,

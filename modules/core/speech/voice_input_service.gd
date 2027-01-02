@@ -79,16 +79,13 @@ func setup(
 	if _speech_service != null and not _speech_service.speech_finished.is_connected(_on_speech_finished):
 		_speech_service.speech_finished.connect(_on_speech_finished)
 
-	if not _mic_ready:
-		_setup_microphone()
+	_sync_microphone()
 
 func set_enabled(value: bool) -> void:
 	if enabled == value:
 		return
 	enabled = value
-	if not enabled:
-		_reset_capture_state()
-		_cancel_requests()
+	_sync_microphone()
 	listening_changed.emit(enabled)
 	print("utsei/body: voice input %s" % ("enabled (auto VAD)" if enabled else "muted"))
 
@@ -101,6 +98,22 @@ func is_enabled() -> bool:
 
 func get_state() -> State:
 	return _state
+
+func _sync_microphone() -> void:
+	if enabled:
+		if not _mic_ready:
+			_setup_microphone()
+		return
+
+	if _mic_player != null:
+		_mic_player.stop()
+	if _capture != null:
+		_capture.clear_buffer()
+	_mic_ready = false
+	_reset_capture_state()
+	_cancel_requests()
+	_state = State.IDLE
+	_cooldown_remaining = 0.0
 
 func _setup_microphone() -> void:
 	if DisplayServer.get_name() == "headless" or AudioServer.get_driver_name() == "Dummy":
@@ -156,6 +169,8 @@ func _setup_microphone() -> void:
 	_mic_ready = true
 	_calibrated = false
 	_calibration_elapsed = 0.0
+	_hp_prev_in = 0.0
+	_hp_prev_out = 0.0
 	print("utsei/body: voice input ready (auto VAD, mix_rate=%dHz, press V to toggle)" % _sample_rate)
 
 func _process(delta: float) -> void:
