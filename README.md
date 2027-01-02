@@ -51,9 +51,10 @@ keyframes take priority. Use keyframes for a specific sequence of moves.
 Body generates motion locally from procedural rules. It does not interpret
 free-form choreography descriptions or detect a music beat.
 
-Run `make run` in the Core repo first, then `make run` here to start Body
-and connect to the local relay. Use `make editor` to open the Godot project
-and `make test` to run the headless animation checks.
+Start [Core with Kokoro](https://github.com/utsei/core#speech-audio), then run
+`make run` here to start Body and connect to the local relay. Use
+`make editor` to open the Godot project and `make test` to run the headless
+animation checks.
 
 `make build` exports Linux x86-64 by default. With matching Godot export
 templates installed, override the target and output path as needed:
@@ -62,8 +63,14 @@ templates installed, override the target and output path as needed:
 make build PRESET="Windows x86_64" EXPORT_PATH=builds/UtseiBody.exe
 ```
 
-Body plays segmented Kokoro or Edge TTS audio from Core (`en-GB-SoniaNeural` by default, configurable via `EDGE_TTS_VOICE` on Core).
-Set `voice_semitones` on SpeechService to adjust brightness (default +0.85, original pitch 0). Each clip updates facial expression, timing and lip-sync. For a mood change try `[scared] Who’s there? [happy] Oh, it’s you!` with the updated Core.
+Body plays Kokoro WAV audio from Core for MCP dialogue, voice chat, and
+touch interactions. Set `KOKORO_VOICE` on Core to choose the voice or blend.
+When Kokoro is unavailable, Body keeps the facial expressions and gestures
+but plays no speech audio.
+
+Set `voice_semitones` on SpeechService to adjust brightness (default +0.85,
+original pitch 0). Each clip updates facial expression, timing, and lip-sync.
+For a mood change try `[scared] Who’s there? [happy] Oh, it’s you!`.
 The existing MCP speech tools still accept the same text and emotion
 fields. Body starts the audio and lip-sync together and matches mouth
 animation duration to the audio. If Core uses a custom API path, set
@@ -94,7 +101,10 @@ Interact directly with the 3D character using left mouse clicks and strokes:
 - **Click or rub hands / shoulders**: playful hand-holding / greeting reactions.
 - **Camera controls**: dragging empty background orbits the camera, while `Shift+Left` / `Right` / `Middle` drag and scroll zoom work anywhere.
 
-Interaction dialogue defaults to English (`"en"`, matching Kokoro TTS) and can be switched to Indonesian (`"id"`) via `[interaction] language="id"` in `config.cfg` or `UTSEI_INTERACTION_LANG=id`.
+Interaction dialogue defaults to English (`"en"`). To use Indonesian lines,
+set `[interaction] language="id"` in `config.cfg` or
+`UTSEI_INTERACTION_LANG=id`. Pronunciation depends on the language support of
+the Kokoro voice configured in Core.
 
 ## Models
 

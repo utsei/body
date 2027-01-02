@@ -11,7 +11,7 @@ const SPEECH_BUS_NAME := "UtseiSpeech"
 @export_range(-2.0, 3.0, 0.05) var voice_semitones := 0.85
 var _pause_seconds := 0.14
 
-# Set this only when Core's HTTP endpoint differs from the relay URL.
+# Override Core's Kokoro speech endpoint when it differs from the relay URL.
 @export var tts_url: String = ""
 
 var _expression_service: ExpressionService
@@ -83,9 +83,10 @@ func speak(text: String, emotion: String = "", intensity: float = 1.0, actions: 
 	_request = request
 	add_child(request)
 	request.timeout = 48.0
-	request.body_size_limit = 8 * 1024 * 1024
+	# Core allows 20 MiB of WAV data before base64 encoding the segments.
+	request.body_size_limit = 28 * 1024 * 1024
 	request.request_completed.connect(_on_tts_received.bind(request, text, emotion, intensity, actions))
-	var payload := {"text": text, "segmented": true}
+	var payload := {"text": text, "segmented": true, "kokoro_only": true}
 	if not emotion.is_empty():
 		payload["emotion"] = emotion
 		payload["intensity"] = clampf(intensity, 0.0, 1.0)
@@ -156,7 +157,8 @@ func _on_tts_received(result: int, status: int, headers: PackedStringArray, body
 		return
 	_request = null
 	request.queue_free()
-	if result == HTTPRequest.RESULT_SUCCESS and status == 200 and not body.is_empty():
+	var provider := _get_header(headers, "x-utsei-tts-provider")
+	if result == HTTPRequest.RESULT_SUCCESS and status == 200 and provider == "kokoro" and not body.is_empty():
 		var content_type := _get_header(headers, "content-type")
 		for header in headers:
 			if header.to_lower() == "x-utsei-tts-partial: true":
@@ -167,7 +169,7 @@ func _on_tts_received(result: int, status: int, headers: PackedStringArray, body
 			if not segments.is_empty():
 				_begin_speech_segments(text, emotion, intensity, segments, actions)
 				return
-		var audio := _decode_audio_buffer(content_type, body)
+		var audio := _decode_kokoro_wav(body)
 		if audio != null:
 			var pitch_semitones := clampf(_parse_float_header(headers, "x-utsei-tts-pitch-semitones"), -4.0, 4.0)
 			var volume_db := clampf(_parse_float_header(headers, "x-utsei-tts-volume-db"), -12.0, 6.0)
@@ -176,7 +178,7 @@ func _on_tts_received(result: int, status: int, headers: PackedStringArray, body
 				resolved_emotion = emotion
 			_begin_speech(text, resolved_emotion, intensity, audio, actions, pitch_semitones, volume_db)
 			return
-	push_warning("utsei/body: speech audio unavailable (HTTP %d, result %d)" % [status, result])
+	push_warning("utsei/body: Kokoro speech unavailable (HTTP %d, result %d, provider %s)" % [status, result, provider])
 	_begin_speech(text, emotion, intensity, null, actions)
 
 func _parse_tts_segments(body: PackedByteArray) -> Array[Dictionary]:
@@ -197,8 +199,7 @@ func _parse_tts_segments(body: PackedByteArray) -> Array[Dictionary]:
 		var audio_bytes := Marshalls.base64_to_raw(b64)
 		if audio_bytes.is_empty():
 			continue
-		var content_type := str(item.get("content_type", "")).to_lower()
-		var stream := _decode_audio_buffer(content_type, audio_bytes)
+		var stream := _decode_kokoro_wav(audio_bytes)
 		if stream == null:
 			continue
 		result.append({
@@ -233,20 +234,10 @@ func _apply_audio_prosody(pitch_semitones: float, volume_db: float) -> void:
 		_player.pitch_scale = pow(2.0, (voice_semitones + emotion_shift) / 12.0)
 		_player.volume_db = volume_db
 
-func _decode_audio_buffer(content_type: String, body: PackedByteArray) -> AudioStream:
-	var is_wav := (
-		content_type.begins_with("audio/wav")
-		or content_type.begins_with("audio/x-wav")
-		or content_type.begins_with("audio/wave")
-		or (
-			body.size() >= 12
-			and body.slice(0, 4).get_string_from_ascii() == "RIFF"
-			and body.slice(8, 12).get_string_from_ascii() == "WAVE"
-		)
-	)
-	if is_wav:
-		return AudioStreamWAV.load_from_buffer(body, {"compress/mode": 0})
-	return AudioStreamMP3.load_from_buffer(body)
+func _decode_kokoro_wav(body: PackedByteArray) -> AudioStreamWAV:
+	if body.size() < 12 or body.slice(0, 4).get_string_from_ascii() != "RIFF" or body.slice(8, 12).get_string_from_ascii() != "WAVE":
+		return null
+	return AudioStreamWAV.load_from_buffer(body, {"compress/mode": 0})
 
 func _begin_speech_segments(full_text: String, emotion: String, intensity: float, segments: Array[Dictionary], actions: Dictionary = {}) -> void:
 	if not actions.is_empty():
